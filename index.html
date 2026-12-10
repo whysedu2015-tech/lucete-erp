@@ -234,6 +234,7 @@
     <span class="code">학원 코드 <b id="hCode"></b></span>
     <span class="grow"></span>
     <span class="user" id="hUser"></span>
+    <button class="small" onclick="changePassword()">비밀번호 변경</button>
     <button class="small" onclick="logout()">로그아웃</button>
   </header>
   <nav aria-label="메뉴">
@@ -392,8 +393,18 @@
         <button class="danger" onclick="deleteAllStudents()">학생 전체 삭제</button>
       </div>
       <div class="card owner-only">
-        <h3>선생님 관리</h3>
-        <div class="scroll"><table><thead><tr><th>이름</th><th>이메일</th><th>역할</th><th>상태</th><th></th></tr></thead><tbody id="teacherRows"></tbody></table></div>
+        <div class="row"><h3 class="grow" style="margin:0">선생님 관리</h3><button class="primary" onclick="togglePanel2('tForm')">+ 선생님 계정 만들기</button></div>
+        <div id="tForm" class="hidden" style="margin-top:6px;padding:14px;border:1px solid #ECEDF1;border-radius:12px;background:#FAFAFB">
+          <div class="grid-form">
+            <div><label for="tName">이름</label><input id="tName"></div>
+            <div><label for="tEmail">이메일 (로그인 아이디)</label><input id="tEmail" type="email" autocomplete="off"></div>
+            <div><label for="tPw">임시 비밀번호 (6자 이상)</label><input id="tPw" autocomplete="new-password"></div>
+            <div><label for="tRole">역할</label><select id="tRole"><option value="teacher">선생님</option><option value="owner">원장</option></select></div>
+          </div>
+          <p class="muted">만든 뒤 이메일과 임시 비밀번호를 선생님께 알려 주세요. 선생님은 로그인 후 위쪽 [비밀번호 변경]으로 바꿀 수 있어요.</p>
+          <button class="primary" id="tBtn" onclick="createTeacher()">계정 만들기</button>
+        </div>
+        <div class="scroll" style="margin-top:14px"><table><thead><tr><th>이름</th><th>이메일</th><th>역할</th><th>상태</th><th></th></tr></thead><tbody id="teacherRows"></tbody></table></div>
       </div>
     </section>
   </main>
@@ -1160,9 +1171,11 @@ async function loadSettings() {
   const st = { approved: ['승인됨', 'ok'], pending: ['승인 대기', 'red'], rejected: ['거절', 'bad'] };
   $('teacherRows').innerHTML = S.teachers.map(t => { const [l, c] = st[t.status] || [t.status, '']; return `<tr><td><b>${esc(t.name)}</b></td><td class="muted">${esc(t.email)}</td>
       <td>${t.role === 'owner' ? '원장' : '선생님'}</td><td><span class="tag ${c}">${l}</span></td>
-      <td style="text-align:right;white-space:nowrap">${t.role === 'owner' ? '' : `
-        ${t.status !== 'approved' ? `<button class="small primary" onclick="setTeacher('${t.id}','approved')">승인</button>` : ''}
+      <td style="text-align:right;white-space:nowrap">${t.role === 'owner'
+        ? (t.id === me.id ? '<span class="muted">나</span>' : `<button class="small" onclick="setRole('${t.id}','teacher')">선생님으로 변경</button>`)
+        : `${t.status !== 'approved' ? `<button class="small primary" onclick="setTeacher('${t.id}','approved')">승인</button>` : ''}
         ${t.status === 'pending' ? `<button class="small" onclick="setTeacher('${t.id}','rejected')">거절</button>` : ''}
+        ${t.status === 'approved' ? `<button class="small" onclick="setRole('${t.id}','owner')">원장으로 지정</button>` : ''}
         <button class="small danger" onclick="removeTeacher('${t.id}')">삭제</button>`}</td></tr>`; }).join('');
 }
 async function saveClose() {
@@ -1219,6 +1232,48 @@ async function deleteAllStudents() {
     toast(v.alsoCls ? '학생과 반을 모두 지웠어요' : `학생 ${n}명을 모두 지웠어요`);
   } catch (e) { toast(errText(e)); }
   busy(false); loadSettings();
+}
+function togglePanel2(id) { $(id).classList.toggle('hidden'); if (!$(id).classList.contains('hidden')) $('tName').focus(); }
+async function createTeacher() {
+  const body = { name: $('tName').value.trim(), email: $('tEmail').value.trim(), password: $('tPw').value, role: $('tRole').value };
+  if (!body.name) return toast('이름을 입력해 주세요');
+  if (!body.email) return toast('이메일을 입력해 주세요');
+  if (body.password.length < 6) return toast('임시 비밀번호는 6자 이상이어야 해요');
+  $('tBtn').disabled = true;
+  try {
+    const { data, error } = await sb.functions.invoke('create-teacher', { body });
+    if (error) {
+      let m = error.message;
+      try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch {}
+      if (/Failed to send|not found|404/i.test(m)) m = '선생님 계정 만들기 기능이 아직 서버에 설치되지 않았어요';
+      throw new Error(m);
+    }
+    if (data && data.error) throw new Error(data.error);
+    await modal('계정을 만들었어요', `<p style="margin:0;line-height:1.8"><b>${esc(body.name)}</b> ${body.role === 'owner' ? '원장' : '선생님'} 계정이에요. 아래 내용을 전해 주세요.<br>
+      주소: <b>${esc(location.origin + location.pathname)}</b><br>아이디: <b>${esc(body.email)}</b><br>임시 비밀번호: <b>${esc(body.password)}</b></p>`, [{ text: '확인', cls: 'primary', value: true }]);
+    ['tName','tEmail','tPw'].forEach(i => $(i).value = ''); $('tForm').classList.add('hidden');
+    loadSettings();
+  } catch (e) { toast(errText(e)); }
+  finally { $('tBtn').disabled = false; }
+}
+async function setRole(id, role) {
+  const t = S.teachers.find(x => x.id === id) || {};
+  const ok = await confirmBox(role === 'owner' ? '원장으로 지정' : '선생님으로 변경',
+    role === 'owner' ? `<b>${esc(t.name)}</b>님을 원장으로 지정할까요? 원장은 설정, 태블릿, 선생님 관리, 학생 전체 삭제를 할 수 있어요.` : `<b>${esc(t.name)}</b>님을 선생님으로 바꿀까요?`, '변경');
+  if (!ok) return;
+  const { error } = await sb.rpc('set_teacher_role', { p_teacher_id: id, p_role: role });
+  if (error) return toast(/function.*does not exist|Could not find/i.test(error.message) ? '역할 변경 기능이 아직 서버에 설치되지 않았어요' : errText(error));
+  toast('역할을 바꿨어요'); loadSettings();
+}
+async function changePassword() {
+  const v = await modal('비밀번호 변경', `<label style="margin-top:0" for="mPw1">새 비밀번호 (6자 이상)</label><input id="mPw1" type="password" class="full" autocomplete="new-password">
+    <label for="mPw2">한 번 더 입력</label><input id="mPw2" type="password" class="full" autocomplete="new-password">`,
+    [{ text: '취소', value: null }, { text: '변경', cls: 'primary', value: () => $('mPw1').value,
+       check: () => ($('mPw1').value.length >= 6 && $('mPw1').value === $('mPw2').value) || (toast($('mPw1').value.length < 6 ? '6자 이상 입력해 주세요' : '두 번 입력한 비밀번호가 달라요'), false) }]);
+  if (!v) return;
+  const { error } = await sb.auth.updateUser({ password: v });
+  if (error) return toast(errText(error));
+  toast('비밀번호를 바꿨어요');
 }
 async function removeTeacher(id) {
   if (!await confirmBox('선생님 삭제', '목록에서 삭제할까요? 그 계정은 다시 합류 신청을 할 수 있어요.', '삭제')) return;
