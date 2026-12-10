@@ -16,7 +16,12 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
 
   try {
-    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    // 새 방식(sb_secret_...) 키가 있으면 그것을, 없으면 예전 service_role 키를 사용
+    let secretKey = '';
+    try { secretKey = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}').default || ''; } catch { /* 무시 */ }
+    secretKey = secretKey || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    if (!secretKey) return json({ error: '서버 키를 찾지 못했어요' }, 500);
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, secretKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
