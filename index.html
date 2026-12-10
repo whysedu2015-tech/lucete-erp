@@ -1,0 +1,1138 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>루체테 학원 관리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<style>
+  :root{
+    --navy:#1B2340; --navy2:#252F52; --navy3:#3A4466;
+    --red:#D7141C; --red-d:#A80F15; --red-soft:#FDECEA;
+    --bg:#F4F5F7; --card:#fff; --line:#E4E5EA; --text:#1B1F2A; --sub:#5D6373;
+    --ok:#17805A; --ok-soft:#E3F3EC; --bad:#B42318; --bad-soft:#FDECEA; --gray-soft:#EEF0F4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Noto Sans KR',-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:var(--bg);color:var(--text);font-size:15px}
+  .hidden{display:none !important}
+  button{font:inherit;cursor:pointer;border:1px solid #CDD0D8;background:#fff;color:var(--text);border-radius:10px;padding:9px 14px;min-height:40px}
+  button:hover{background:#F6F7F9}
+  button.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+  button.primary:hover{background:var(--red-d)}
+  button.dark{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:700}
+  button.dark:hover{background:var(--navy2)}
+  button.danger{color:var(--bad);border-color:#F1C4C4}
+  button.small{padding:5px 10px;font-size:13px;min-height:34px}
+  button:disabled{opacity:.5;cursor:default}
+  input,select,textarea{font:inherit;border:1px solid #CDD0D8;border-radius:10px;padding:9px 11px;background:#fff;color:var(--text);min-height:40px}
+  textarea{min-height:90px;resize:vertical}
+  input:focus,select:focus,textarea:focus{outline:2px solid #F3B8B2;border-color:var(--red)}
+  label{display:block;font-size:13px;color:var(--sub);margin:12px 0 5px;font-weight:500}
+  a{color:var(--red)}
+  .card{background:var(--card);border-radius:14px;padding:20px;margin-bottom:16px}
+  .card h3{margin:0 0 14px;font-size:17px}
+  .muted{color:var(--sub);font-size:13px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .grow{flex:1}
+  .full{width:100%}
+  .scroll{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:11px 10px;border-bottom:1px solid #ECEDF1;vertical-align:middle}
+  th{color:var(--sub);font-weight:700;font-size:13px;background:#FAFAFB;white-space:nowrap}
+  .tag{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700;background:var(--gray-soft);color:#3C4252;white-space:nowrap}
+  .tag.ok{background:var(--ok-soft);color:var(--ok)} .tag.bad{background:var(--bad-soft);color:var(--bad)} .tag.red{background:var(--red);color:#fff}
+  .msg{padding:11px 13px;border-radius:10px;font-size:14px;margin-top:12px;line-height:1.5}
+  .msg.err{background:var(--bad-soft);color:var(--bad)} .msg.info{background:#EEF2FB;color:#24408E}
+
+  /* ---------- 로그인 ---------- */
+  .auth-wrap{min-height:100vh;display:flex;flex-wrap:wrap}
+  .auth-hero{flex:1 1 420px;background:var(--navy);color:#fff;padding:56px 56px 48px;display:flex;flex-direction:column;justify-content:space-between;gap:40px;position:relative;overflow:hidden}
+  .auth-hero img.logo{width:240px;height:auto;display:block;position:relative;z-index:1}
+  .auth-hero h1{font-size:40px;line-height:1.3;font-weight:900;margin:0;position:relative;z-index:1;letter-spacing:-.02em}
+  .auth-hero h1 em{font-style:normal;color:#FF5A5F}
+  .auth-hero p{color:#C9CFE3;font-size:17px;line-height:1.7;margin:16px 0 0;position:relative;z-index:1}
+  .auth-hero .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:28px;position:relative;z-index:1}
+  .auth-hero .chips span{padding:7px 14px;border-radius:99px;background:var(--navy2);color:#DCE3FF;font-size:14px;font-weight:500}
+  .auth-hero .foot{color:#8E97B5;font-size:13px;position:relative;z-index:1}
+  .auth-hero svg.burst{position:absolute;right:-120px;bottom:-120px;width:520px;height:520px;opacity:.13}
+  .auth-side{flex:1 1 420px;display:flex;align-items:center;justify-content:center;padding:40px 20px}
+  .auth-box{width:100%;max-width:420px}
+  .auth-box h2{font-size:26px;margin:0 0 6px;font-weight:900}
+  .auth-box .lead{color:var(--sub);margin:0 0 24px}
+  .seg{display:flex;background:#E7E8EC;border-radius:12px;padding:4px;margin-bottom:18px}
+  .seg button{flex:1;border:0;background:transparent;border-radius:9px;padding:9px 4px;font-size:14px;min-height:40px}
+  .seg button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.1);font-weight:700}
+  .auth-box input{width:100%}
+  .auth-box .primary{width:100%;margin-top:18px;min-height:50px;font-size:16px}
+  @media (max-width:860px){
+    .auth-hero{padding:32px 24px;gap:20px}
+    .auth-hero h1{font-size:28px}
+    .auth-hero p,.auth-hero .chips,.auth-hero .foot{display:none}
+    .auth-hero img.logo{width:180px}
+  }
+
+  /* ---------- 메인 ---------- */
+  header{background:var(--navy);color:#fff;padding:12px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header img{height:34px;width:auto;display:block}
+  header .acad{font-weight:700;font-size:16px}
+  header .code{font-size:13px;color:#AEB6D0}
+  header .code b{color:#fff;letter-spacing:1px}
+  header .user{font-size:14px;color:#DCE3FF}
+  header button{background:transparent;color:#fff;border-color:var(--navy3)}
+  header button:hover{background:var(--navy2)}
+  nav{background:#fff;border-bottom:1px solid var(--line);padding:0 12px;display:flex;gap:2px;overflow-x:auto;position:sticky;top:0;z-index:5}
+  nav button{border:0;border-bottom:3px solid transparent;border-radius:0;padding:14px 14px;background:transparent;white-space:nowrap;min-height:48px;color:var(--sub)}
+  nav button:hover{background:transparent;color:var(--text)}
+  nav button.on{border-bottom-color:var(--red);color:var(--text);font-weight:700}
+  main{max-width:1200px;margin:20px auto;padding:0 16px}
+  .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+  .page-head h2{margin:0;font-size:26px;font-weight:900}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+  .kpi{background:#fff;border-radius:14px;padding:16px 18px}
+  .kpi .l{font-size:13px;color:var(--sub)}
+  .kpi .v{font-size:30px;font-weight:900;margin-top:4px}
+  .kpi .v small{font-size:15px;font-weight:500;color:var(--sub)}
+  .two{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+  .two > .main-col{flex:2 1 560px;min-width:0}
+  .two > .side-col{flex:1 1 280px;min-width:0}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .chips button{border-radius:99px;min-height:38px;padding:6px 14px;font-size:14px}
+  .chips button.on{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:700}
+  .banner{display:flex;gap:10px;align-items:center;background:var(--red-soft);border:1px solid #F3B8B2;border-radius:12px;padding:12px 14px;margin-bottom:14px}
+  .banner b{color:#8A1C12}
+  .banner .muted{color:#5D3A36}
+  .cls-card{background:#fff;border-radius:14px;margin-bottom:14px;overflow:hidden}
+  .cls-head{padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #ECEDF1}
+  .cls-head h3{margin:0;font-size:18px}
+  .st-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px;border-bottom:1px solid #F1F2F5}
+  .st-row:last-child{border-bottom:0}
+  .st-row .nm{font-weight:700;font-size:16px}
+  .st-row .stt{font-size:13px;font-weight:700}
+  .st-row .acts{display:flex;gap:6px;flex-shrink:0}
+  .st-row .acts button{min-height:42px}
+  .cls-foot{padding:12px 18px;background:#FAFAFB}
+  .side-card{background:#fff;border-radius:14px;padding:18px;margin-bottom:14px}
+  .side-card h3{margin:0 0 12px;font-size:16px}
+  .side-card.alert{border-top:4px solid var(--bad)}
+  .side-item{display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:14px;border-bottom:1px solid #F1F2F5}
+  .side-item:last-child{border-bottom:0}
+  .grid-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 12px}
+  .grid-form input,.grid-form select{width:100%}
+  .days{display:flex;gap:6px;flex-wrap:wrap}
+  .days label{margin:0;display:flex;align-items:center;justify-content:center;width:44px;height:40px;border:1px solid #CDD0D8;border-radius:10px;cursor:pointer;color:var(--text);font-size:14px}
+  .days input{display:none}
+  .days input:checked + span{color:#fff}
+  .days label:has(input:checked){background:var(--navy);border-color:var(--navy);color:#fff;font-weight:700}
+  .sheet td,.sheet th{text-align:center;padding:8px 6px;font-size:13px}
+  .sheet td:first-child,.sheet th:first-child{text-align:left;position:sticky;left:0;background:#fff;z-index:1}
+  .mk-o{color:var(--ok);font-weight:900} .mk-x{color:var(--bad);font-weight:900}
+
+  /* 공통: 로딩, 토스트, 모달 */
+  #loading{position:fixed;inset:0;background:rgba(244,245,247,.7);display:flex;align-items:center;justify-content:center;z-index:50;font-weight:700;color:var(--sub)}
+  #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:#1F2A1F;color:#fff;padding:12px 18px;border-radius:12px;opacity:0;transition:.2s;z-index:60;font-size:15px;max-width:90vw}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  #modal{position:fixed;inset:0;background:rgba(27,35,64,.45);display:flex;align-items:center;justify-content:center;z-index:40;padding:16px}
+  #modal .box{background:#fff;border-radius:16px;padding:22px;width:100%;max-width:520px;max-height:90vh;overflow:auto}
+  #modal h3{margin:0 0 12px}
+  #mBtns{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+
+  @media (max-width:640px){
+    main{padding:0 10px}
+    .page-head h2{font-size:22px}
+    .kpi .v{font-size:24px}
+    header{padding:10px 14px}
+    header img{height:28px}
+    .st-row{padding:10px 12px}
+  }
+</style>
+</head>
+<body>
+
+<div id="loading">불러오는 중…</div>
+
+<!-- ================= 로그인 ================= -->
+<div id="authView" class="auth-wrap hidden">
+  <div class="auth-hero">
+    <svg class="burst" viewBox="0 0 200 200" aria-hidden="true" fill="none" stroke="#fff" stroke-width="7">
+      <line x1="100" y1="0" x2="100" y2="80"/><line x1="100" y1="120" x2="100" y2="200"/>
+      <line x1="13" y1="50" x2="82" y2="90"/><line x1="118" y1="110" x2="187" y2="150"/>
+      <line x1="13" y1="150" x2="82" y2="110"/><line x1="118" y1="90" x2="187" y2="50"/>
+    </svg>
+    <img class="logo" src="assets/logo-white.png" alt="루체테어학원">
+    <div>
+      <h1>학원 운영을<br><em>한 곳에서</em> 깔끔하게</h1>
+      <p>등원·하원부터 보강, 상담, 수강료까지.<br>선생님은 반 출석만, 원장님은 한눈에.</p>
+      <div class="chips"><span>태블릿 출석</span><span>반별 출석부</span><span>보강 관리</span><span>상담 기록</span><span>수강료</span></div>
+    </div>
+    <div class="foot">단어테스트와 같은 계정으로 로그인해요</div>
+  </div>
+  <div class="auth-side">
+    <div class="auth-box">
+      <h2>로그인</h2>
+      <p class="lead">선생님 계정으로 들어가세요</p>
+      <div class="seg">
+        <button data-mode="login" class="on">로그인</button>
+        <button data-mode="create">학원 만들기</button>
+        <button data-mode="join">코드로 합류</button>
+      </div>
+      <div id="fName" class="hidden"><label for="aName">선생님 이름</label><input id="aName" autocomplete="name"></div>
+      <div id="fAcademy" class="hidden"><label for="aAcademy">학원 이름</label><input id="aAcademy" placeholder="예: 루체테어학원 도봉캠퍼스"></div>
+      <div id="fCode" class="hidden"><label for="aCode">학원 코드 (6자리)</label><input id="aCode" maxlength="6" style="text-transform:uppercase;letter-spacing:3px"></div>
+      <label for="aEmail">이메일</label><input id="aEmail" type="email" autocomplete="email">
+      <label for="aPw">비밀번호</label><input id="aPw" type="password" autocomplete="current-password">
+      <div id="pwHint" class="muted hidden" style="margin-top:6px">6자 이상</div>
+      <button id="authBtn" class="primary">로그인</button>
+      <div id="authMsg"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 계정은 있는데 학원 정보가 없을 때 -->
+<div id="setupView" class="auth-wrap hidden">
+  <div class="auth-hero"><img class="logo" src="assets/logo-white.png" alt="루체테어학원"><div><h1>거의 다 됐어요</h1></div><div></div></div>
+  <div class="auth-side"><div class="auth-box">
+    <h2>학원 연결</h2><p class="lead">새 학원을 만들거나 학원 코드로 합류하세요</p>
+    <div class="seg"><button data-smode="create" class="on">학원 만들기</button><button data-smode="join">코드로 합류</button></div>
+    <label for="sName">선생님 이름</label><input id="sName">
+    <div id="sfAcademy"><label for="sAcademy">학원 이름</label><input id="sAcademy"></div>
+    <div id="sfCode" class="hidden"><label for="sCode">학원 코드 (6자리)</label><input id="sCode" maxlength="6" style="text-transform:uppercase;letter-spacing:3px"></div>
+    <button id="setupBtn" class="primary">확인</button>
+    <button class="full" style="margin-top:8px" onclick="logout()">로그아웃</button>
+    <div id="setupMsg"></div>
+  </div></div>
+</div>
+
+<!-- 승인 대기 -->
+<div id="waitView" class="auth-wrap hidden">
+  <div class="auth-hero"><img class="logo" src="assets/logo-white.png" alt="루체테어학원"><div><h1 id="waitTitle">승인을 기다리고 있어요</h1><p id="waitText"></p></div><div></div></div>
+  <div class="auth-side"><div class="auth-box">
+    <h2>잠시만요</h2><p class="lead">원장님이 승인하면 바로 사용할 수 있어요.</p>
+    <button class="primary" onclick="loadMe()">다시 확인</button>
+    <button class="full" style="margin-top:8px" onclick="logout()">로그아웃</button>
+  </div></div>
+</div>
+
+<!-- ================= 메인 ================= -->
+<div id="mainView" class="hidden">
+  <header>
+    <img src="assets/logo-white.png" alt="루체테어학원">
+    <span class="acad" id="hAcademy"></span>
+    <span class="code">학원 코드 <b id="hCode"></b></span>
+    <span class="grow"></span>
+    <span class="user" id="hUser"></span>
+    <button class="small" onclick="logout()">로그아웃</button>
+  </header>
+  <nav aria-label="메뉴">
+    <button data-tab="today" class="on">오늘 출석</button>
+    <button data-tab="monthly">월간 출석부</button>
+    <button data-tab="makeup">보강</button>
+    <button data-tab="counsel">상담</button>
+    <button data-tab="tuition">수강료</button>
+    <button data-tab="people">학생·반</button>
+    <button data-tab="settings" id="tabSettings">설정</button>
+  </nav>
+  <main>
+
+    <!-- 오늘 출석 -->
+    <section id="tab-today">
+      <div class="page-head">
+        <div><div class="muted" id="todayLabel"></div><h2>오늘 출석</h2></div>
+        <div class="row"><button onclick="loadToday()">새로고침</button><button class="dark" onclick="openKioskHelp()">태블릿 화면 열기</button></div>
+      </div>
+      <div class="kpis" id="todayKpis"></div>
+      <div class="two">
+        <div class="main-col">
+          <div class="chips" id="todayChips"></div>
+          <div id="todayBanner"></div>
+          <div id="todayClasses"></div>
+        </div>
+        <div class="side-col" id="todaySide"></div>
+      </div>
+    </section>
+
+    <!-- 월간 출석부 -->
+    <section id="tab-monthly" class="hidden">
+      <div class="page-head"><h2>월간 출석부</h2>
+        <div class="row"><input type="month" id="mMonth"><select id="mClass"></select><button onclick="exportMonthly()">엑셀로 받기</button></div>
+      </div>
+      <div class="card"><div class="scroll" id="monthlyGrid"></div>
+        <p class="muted" style="margin:12px 0 0">○ 출석 · ✕ 결석 · 빈칸은 기록 없음. 수업 요일만 표시돼요.</p></div>
+    </section>
+
+    <!-- 보강 -->
+    <section id="tab-makeup" class="hidden">
+      <div class="page-head"><h2>보강</h2>
+        <div class="seg" style="margin:0;min-width:240px"><button data-mk="todo" class="on">보강 대기</button><button data-mk="done">완료</button></div>
+      </div>
+      <div class="card"><div class="scroll" id="makeupList"></div>
+        <p class="muted" style="margin:12px 0 0">결석이 기록되면 여기에 자동으로 올라와요. 날짜를 정하고, 보강이 끝나면 완료를 눌러 주세요.</p></div>
+    </section>
+
+    <!-- 상담 -->
+    <section id="tab-counsel" class="hidden">
+      <div class="page-head"><h2>상담 기록</h2></div>
+      <div class="two">
+        <div class="side-col">
+          <div class="card">
+            <h3>새 상담 기록</h3>
+            <label for="cStudent">학생</label><select id="cStudent" class="full"></select>
+            <label for="cDate">날짜</label><input id="cDate" type="date" class="full">
+            <label for="cContent">내용</label><textarea id="cContent" class="full" placeholder="상담 내용을 적어 주세요"></textarea>
+            <button class="primary full" style="margin-top:12px" onclick="addNote()">저장</button>
+          </div>
+        </div>
+        <div class="main-col">
+          <div class="card">
+            <div class="row" style="margin-bottom:12px"><h3 style="margin:0" class="grow">기록</h3><select id="cFilter"></select></div>
+            <div id="noteList"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 수강료 -->
+    <section id="tab-tuition" class="hidden">
+      <div class="page-head"><h2>수강료</h2><div class="row"><input type="month" id="tMonth"></div></div>
+      <div class="kpis" id="tuitionKpis"></div>
+      <div class="card"><div class="scroll" id="tuitionList"></div></div>
+    </section>
+
+    <!-- 학생·반 -->
+    <section id="tab-people" class="hidden">
+      <div class="page-head"><h2>학생·반 관리</h2></div>
+      <div class="card">
+        <h3>반</h3>
+        <div class="grid-form">
+          <div><label for="clName">반 이름</label><input id="clName" placeholder="예: M1 정규반"></div>
+          <div><label for="clKind">종류</label><select id="clKind"><option value="regular">정규</option><option value="special">특강</option></select></div>
+          <div><label for="clTeacher">담당 선생님</label><select id="clTeacher"></select></div>
+          <div class="clPeriod hidden"><label for="clStart">특강 시작일</label><input id="clStart" type="date"></div>
+          <div class="clPeriod hidden"><label for="clEnd">특강 종료일</label><input id="clEnd" type="date"></div>
+        </div>
+        <label>수업 요일</label><div class="days" id="clDays"></div>
+        <button class="primary" style="margin-top:14px" onclick="addClass()">반 추가</button>
+        <div class="scroll" style="margin-top:16px"><table><thead><tr><th>반</th><th>종류</th><th>요일</th><th>담당</th><th>학생</th><th></th></tr></thead><tbody id="classRows"></tbody></table></div>
+      </div>
+
+      <div class="card">
+        <h3>학생 등록</h3>
+        <div class="grid-form">
+          <div><label for="stName">이름</label><input id="stName"></div>
+          <div><label for="stClass">정규반</label><select id="stClass"></select></div>
+          <div><label for="stPin">단어시험 PIN (숫자 4자리)</label><input id="stPin" inputmode="numeric" maxlength="4"></div>
+          <div><label for="stPhone">학부모 전화번호</label><input id="stPhone" inputmode="tel" placeholder="010-1234-5678"></div>
+          <div><label for="stSchool">학교</label><input id="stSchool"></div>
+          <div><label for="stGrade">학년</label><input id="stGrade" placeholder="예: 초5"></div>
+          <div><label for="stEnrolled">등록일</label><input id="stEnrolled" type="date"></div>
+        </div>
+        <button class="primary" style="margin-top:14px" onclick="addStudent()">학생 추가</button>
+        <div style="margin-top:18px;padding-top:16px;border-top:1px solid #ECEDF1">
+          <div class="row"><b class="grow">엑셀로 한꺼번에 등록</b><button class="small" onclick="downloadStudentTemplate()">양식 받기</button>
+            <input type="file" id="stFile" accept=".xlsx,.xls,.csv"></div>
+          <div id="stPreview"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="margin-bottom:12px">
+          <h3 style="margin:0" class="grow">학생 목록</h3>
+          <input id="stSearch" placeholder="이름 검색">
+          <select id="stFilter"></select>
+          <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="stShowOff" style="min-height:auto"> 휴원·퇴원 포함</label>
+        </div>
+        <div class="scroll"><table><thead><tr><th>이름</th><th>정규반</th><th>특강</th><th>학부모 번호</th><th>학교·학년</th><th>상태</th><th></th></tr></thead><tbody id="studentRows"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- 설정 -->
+    <section id="tab-settings" class="hidden">
+      <div class="page-head"><h2>설정</h2></div>
+      <div class="card">
+        <h3>학원 정보</h3>
+        <div class="row"><span class="muted">학원 코드</span><b id="bigCode" style="font-size:22px;letter-spacing:3px"></b>
+          <span class="muted">선생님이 "코드로 합류"할 때 이 코드를 넣어요</span></div>
+        <label for="setClose">하루 마감 시각</label>
+        <div class="row"><input id="setClose" type="time"><button id="setCloseBtn" onclick="saveClose()">저장</button></div>
+        <p class="muted">이 시각까지 출석이 안 찍힌 학생은 그날 결석으로 기록돼요 (학부모 알림 없음).</p>
+      </div>
+      <div class="card owner-only">
+        <h3>출석 태블릿</h3>
+        <p class="muted" style="margin-top:0">태블릿을 등록하면 등록 주소가 한 번만 나와요. 그 주소를 태블릿에서 열면 끝이에요.</p>
+        <div class="row"><input id="kName" placeholder="예: 입구 태블릿" class="grow"><button class="primary" onclick="registerKiosk()">태블릿 등록</button></div>
+        <div class="scroll" style="margin-top:14px"><table><thead><tr><th>이름</th><th>상태</th><th>마지막 사용</th><th></th></tr></thead><tbody id="kioskRows"></tbody></table></div>
+      </div>
+      <div class="card owner-only">
+        <h3>선생님 관리</h3>
+        <div class="scroll"><table><thead><tr><th>이름</th><th>이메일</th><th>역할</th><th>상태</th><th></th></tr></thead><tbody id="teacherRows"></tbody></table></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="modal" class="hidden" role="dialog" aria-modal="true"><div class="box"><h3 id="mTitle"></h3><div id="mBody"></div><div id="mBtns"></div></div></div>
+<div id="toast" role="status"></div>
+
+<script>
+// ============================================================
+// 기본 준비
+// ============================================================
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let me = null, academy = null, settings = null;
+const S = { classes: [], students: [], sc: [], teachers: [] };
+const DAY = ['일','월','화','수','목','금','토'];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const kstDate = (d = new Date()) => d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });          // YYYY-MM-DD
+const dowOf = ymd => new Date(ymd + 'T00:00:00Z').getUTCDay();
+const hm = d => d ? new Date(d).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+const md = ymd => ymd ? `${+ymd.slice(5,7)}/${+ymd.slice(8,10)}` : '';
+const fmtDT = d => d ? new Date(d).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+const isOwner = () => me && me.role === 'owner';
+const stu = id => S.students.find(s => s.id === id) || { name: '(삭제된 학생)' };
+const cls = id => S.classes.find(c => c.id === id);
+const clsName = id => (cls(id) || {}).name || '반 없음';
+const tName = id => (S.teachers.find(t => t.id === id) || {}).name || '';
+const daysText = arr => (arr && arr.length) ? [...arr].sort((a,b)=>((a+6)%7)-((b+6)%7)).map(d => DAY[d]).join('·') : '요일 없음';
+const activeStudents = () => S.students.filter(s => s.status === 'active' && s.active);
+
+function show(view) {
+  ['authView','setupView','waitView','mainView'].forEach(v => $(v).classList.toggle('hidden', v !== view));
+  $('loading').classList.add('hidden');
+}
+function busy(on) { $('loading').classList.toggle('hidden', !on); }
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2400); }
+function msg(el, text, type = 'err') { $(el).innerHTML = text ? `<div class="msg ${type}">${esc(text)}</div>` : ''; }
+function errText(e) {
+  const m = (e && (e.message || e.error_description)) || String(e);
+  if (/Invalid login credentials/i.test(m)) return '이메일 또는 비밀번호가 맞지 않아요.';
+  if (/already registered|already been registered/i.test(m)) return '이미 가입된 이메일이에요. "로그인"에서 로그인해 주세요.';
+  if (/Password should be at least/i.test(m)) return '비밀번호는 6자 이상이어야 해요.';
+  if (/valid email|invalid format/i.test(m)) return '이메일 형식이 올바르지 않아요.';
+  if (/rate limit/i.test(m)) return '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.';
+  if (/duplicate key.*classes/i.test(m)) return '같은 이름의 반이 이미 있어요.';
+  return m;
+}
+function modal(title, bodyHTML, buttons) {
+  return new Promise(resolve => {
+    $('mTitle').textContent = title;
+    $('mBody').innerHTML = bodyHTML;
+    $('mBtns').innerHTML = '';
+    buttons.forEach(b => {
+      const el = document.createElement('button');
+      el.textContent = b.text;
+      if (b.cls) el.className = b.cls;
+      el.onclick = () => { if (b.check && !b.check()) return; const v = b.value === undefined ? true : b.value; const out = typeof v === 'function' ? v() : v; $('modal').classList.add('hidden'); resolve(out); };
+      $('mBtns').appendChild(el);
+    });
+    $('modal').classList.remove('hidden');
+    const first = $('mBody').querySelector('input,textarea'); if (first) first.focus();
+  });
+}
+const confirmBox = (title, html, okText = '확인') =>
+  modal(title, `<p style="margin:0;line-height:1.6">${html}</p>`, [{ text: '취소', value: false }, { text: okText, cls: 'primary', value: true }]);
+
+// ============================================================
+// 로그인 / 가입 (단어테스트와 같은 계정)
+// ============================================================
+let authMode = 'login', setupMode = 'create';
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+  authMode = b.dataset.mode;
+  document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('on', x === b));
+  $('fName').classList.toggle('hidden', authMode === 'login');
+  $('fAcademy').classList.toggle('hidden', authMode !== 'create');
+  $('fCode').classList.toggle('hidden', authMode !== 'join');
+  $('pwHint').classList.toggle('hidden', authMode === 'login');
+  $('aPw').autocomplete = authMode === 'login' ? 'current-password' : 'new-password';
+  $('authBtn').textContent = { login: '로그인', create: '가입하고 학원 만들기', join: '가입하고 합류 신청' }[authMode];
+  msg('authMsg', '');
+});
+document.querySelectorAll('[data-smode]').forEach(b => b.onclick = () => {
+  setupMode = b.dataset.smode;
+  document.querySelectorAll('[data-smode]').forEach(x => x.classList.toggle('on', x === b));
+  $('sfAcademy').classList.toggle('hidden', setupMode !== 'create');
+  $('sfCode').classList.toggle('hidden', setupMode !== 'join');
+});
+$('aPw').addEventListener('keydown', e => { if (e.key === 'Enter') $('authBtn').click(); });
+
+$('authBtn').onclick = async () => {
+  const email = $('aEmail').value.trim(), pw = $('aPw').value;
+  const name = $('aName').value.trim(), acad = $('aAcademy').value.trim(), code = $('aCode').value.trim().toUpperCase();
+  if (!email || !pw) return msg('authMsg', '이메일과 비밀번호를 입력해 주세요.');
+  if (authMode !== 'login' && !name) return msg('authMsg', '선생님 이름을 입력해 주세요.');
+  if (authMode === 'create' && !acad) return msg('authMsg', '학원 이름을 입력해 주세요.');
+  if (authMode === 'join' && code.length !== 6) return msg('authMsg', '학원 코드 6자리를 입력해 주세요.');
+  $('authBtn').disabled = true; msg('authMsg', '');
+  try {
+    if (authMode === 'login') {
+      const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+      if (error) throw error;
+    } else {
+      const { data, error } = await sb.auth.signUp({ email, password: pw });
+      if (error) throw error;
+      if (!data.session) { msg('authMsg', '가입은 됐지만 이메일 인증이 필요해요. 받은 메일의 링크를 누른 뒤 로그인해 주세요.', 'info'); return; }
+      const r = authMode === 'create'
+        ? await sb.rpc('create_academy', { p_academy_name: acad, p_teacher_name: name })
+        : await sb.rpc('join_academy', { p_code: code, p_teacher_name: name });
+      if (r.error) { await loadMe(); msg('setupMsg', errText(r.error)); return; }
+    }
+    await loadMe();
+  } catch (e) { msg('authMsg', errText(e)); }
+  finally { $('authBtn').disabled = false; }
+};
+
+$('setupBtn').onclick = async () => {
+  const name = $('sName').value.trim();
+  if (!name) return msg('setupMsg', '선생님 이름을 입력해 주세요.');
+  const r = setupMode === 'create'
+    ? await sb.rpc('create_academy', { p_academy_name: $('sAcademy').value.trim(), p_teacher_name: name })
+    : await sb.rpc('join_academy', { p_code: $('sCode').value.trim().toUpperCase(), p_teacher_name: name });
+  if (r.error) return msg('setupMsg', errText(r.error));
+  msg('setupMsg', ''); loadMe();
+};
+
+async function logout() { await sb.auth.signOut(); me = null; academy = null; show('authView'); }
+
+async function loadMe() {
+  busy(true);
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return show('authView');
+  const { data: t, error } = await sb.from('teachers').select('*').eq('id', session.user.id).maybeSingle();
+  if (error) { show('authView'); return msg('authMsg', errText(error)); }
+  if (!t) return show('setupView');
+  me = t;
+  if (t.status !== 'approved') {
+    $('waitTitle').textContent = t.status === 'rejected' ? '합류 신청이 거절되었어요' : '승인을 기다리고 있어요';
+    $('waitText').textContent = t.status === 'rejected' ? '원장님께 문의해 주세요.' : '원장님이 승인하면 바로 사용할 수 있어요.';
+    return show('waitView');
+  }
+  const { data: a } = await sb.from('academies').select('*').eq('id', t.academy_id).single();
+  academy = a;
+  $('hAcademy').textContent = a.name;
+  $('hCode').textContent = a.code; $('bigCode').textContent = a.code;
+  $('hUser').textContent = `${t.name} ${isOwner() ? '원장님' : '선생님'}`;
+  document.querySelectorAll('.owner-only').forEach(el => el.classList.toggle('hidden', !isOwner()));
+  await loadBase();
+  show('mainView');
+  openTab(currentTab);
+}
+
+// ============================================================
+// 기본 데이터
+// ============================================================
+async function loadBase() {
+  const r = await Promise.all([
+    sb.from('classes').select('*').order('name'),
+    sb.from('students').select('id,name,class_id,active,status,parent_phone,parent_phone_last4,school,grade,enrolled_on,created_at').order('name'),
+    sb.from('student_classes').select('student_id,class_id'),
+    sb.from('teachers').select('*').order('created_at'),
+    sb.from('academy_settings').select('*').eq('academy_id', academy.id).maybeSingle(),
+  ]);
+  const err = r.find(x => x.error); if (err) toast(errText(err.error));
+  S.classes = r[0].data || []; S.students = r[1].data || []; S.sc = r[2].data || []; S.teachers = r[3].data || [];
+  settings = r[4].data || { close_time: '22:00:00' };
+  const pend = S.teachers.filter(t => t.status === 'pending').length;
+  $('tabSettings').textContent = isOwner() && pend ? `설정 (${pend})` : '설정';
+}
+const studentsOfClass = cid => S.sc.filter(x => x.class_id === cid).map(x => stu(x.student_id)).filter(s => s.id && s.status === 'active' && s.active).sort((a,b) => a.name.localeCompare(b.name, 'ko'));
+const classIdsOf = sid => S.sc.filter(x => x.student_id === sid).map(x => x.class_id);
+function classesOn(ymd) {
+  const d = dowOf(ymd);
+  return S.classes.filter(c => (c.weekdays || []).includes(d) && (!c.starts_on || c.starts_on <= ymd) && (!c.ends_on || c.ends_on >= ymd));
+}
+
+// 탭
+let currentTab = 'today';
+document.querySelectorAll('nav [data-tab]').forEach(b => b.onclick = () => openTab(b.dataset.tab));
+function openTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('nav [data-tab]').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
+  document.querySelectorAll('main section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + tab));
+  ({ today: loadToday, monthly: initMonthly, makeup: loadMakeup, counsel: initCounsel, tuition: initTuition, people: renderPeople, settings: loadSettings })[tab]();
+}
+
+// ============================================================
+// 오늘 출석
+// ============================================================
+let T = { date: '', att: [], filter: null };
+function statusOf(sid, cid) {
+  const rows = T.att.filter(a => a.student_id === sid);
+  const r = rows.find(a => a.class_id === cid);
+  if (r && r.status === 'absent') return { k: 'absent', t: '결석' + (r.absence_reason ? ' · ' + r.absence_reason : ''), c: 'var(--bad)' };
+  const inRow = r && r.check_in_at ? r : rows.find(a => a.check_in_at);
+  if (inRow && inRow.check_out_at) return { k: 'out', t: '하원 ' + hm(inRow.check_out_at), c: 'var(--sub)' };
+  if (inRow) return { k: 'in', t: '등원 ' + hm(inRow.check_in_at), c: 'var(--ok)' };
+  return { k: 'none', t: '아직 안 왔어요', c: 'var(--sub)' };
+}
+async function loadToday() {
+  await loadBase();
+  T.date = kstDate();
+  const d = new Date(T.date + 'T00:00:00');
+  $('todayLabel').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 ${DAY[dowOf(T.date)]}요일`;
+  const { data, error } = await sb.from('attendance').select('*').eq('att_date', T.date);
+  if (error) toast(errText(error));
+  T.att = data || [];
+  if (T.filter === null) T.filter = isOwner() ? 'all' : 'mine';
+  renderToday();
+  renderTodaySide();
+}
+function renderToday() {
+  const today = classesOn(T.date);
+  const mine = today.filter(c => c.teacher_id === me.id);
+  if (T.filter === 'mine' && !mine.length) T.filter = 'all';
+  const shown = T.filter === 'all' ? today : T.filter === 'mine' ? mine : today.filter(c => c.id === T.filter);
+  $('todayChips').innerHTML = today.length ? [
+    `<button class="${T.filter === 'all' ? 'on' : ''}" onclick="setTodayFilter('all')">전체</button>`,
+    mine.length ? `<button class="${T.filter === 'mine' ? 'on' : ''}" onclick="setTodayFilter('mine')">내 반</button>` : '',
+    ...today.map(c => `<button class="${T.filter === c.id ? 'on' : ''}" onclick="setTodayFilter('${c.id}')">${esc(c.name)}</button>`)
+  ].join('') : '';
+
+  // 숫자: 오늘 수업 있는 학생(중복 제거)
+  const ids = [...new Set(today.flatMap(c => studentsOfClass(c.id).map(s => s.id)))];
+  let nIn = 0, nNone = 0, nAbs = 0;
+  ids.forEach(id => {
+    const ks = today.filter(c => classIdsOf(id).includes(c.id)).map(c => statusOf(id, c.id).k);
+    if (ks.some(k => k === 'in' || k === 'out')) nIn++; else if (ks.every(k => k === 'absent')) nAbs++; else nNone++;
+  });
+  $('todayKpis').innerHTML = `
+    <div class="kpi"><div class="l">오늘 수업 학생</div><div class="v">${ids.length}<small> 명</small></div></div>
+    <div class="kpi"><div class="l">등원</div><div class="v" style="color:var(--ok)">${nIn}<small> 명</small></div></div>
+    <div class="kpi"><div class="l">아직 안 온 학생</div><div class="v">${nNone}<small> 명</small></div></div>
+    <div class="kpi"><div class="l">결석</div><div class="v" style="color:var(--bad)">${nAbs}<small> 명</small></div></div>`;
+
+  let unchecked = 0;
+  const html = shown.map(c => {
+    const list = studentsOfClass(c.id);
+    const rows = list.map(s => {
+      const st = statusOf(s.id, c.id);
+      if (st.k === 'none') unchecked++;
+      const acts = st.k === 'none'
+        ? `<button class="primary small" onclick="markIn('${s.id}','${c.id}')">출석</button><button class="small" onclick="markAbsent('${s.id}','${c.id}')">결석</button>`
+        : st.k === 'in' ? `<button class="small" onclick="markOut(['${s.id}'])">하원</button>`
+        : st.k === 'absent' ? `<button class="small" onclick="markIn('${s.id}','${c.id}')">출석으로 변경</button>` : '';
+      return `<div class="st-row"><div><div class="nm">${esc(s.name)}</div><div class="stt" style="color:${st.c}">${esc(st.t)}</div></div><div class="acts">${acts}</div></div>`;
+    }).join('') || '<div class="st-row muted">이 반에 등록된 학생이 없어요. 학생·반 메뉴에서 학생을 연결해 주세요.</div>';
+    const nInCls = list.filter(s => statusOf(s.id, c.id).k === 'in').length;
+    return `<div class="cls-card">
+      <div class="cls-head"><div><h3>${esc(c.name)} ${c.kind === 'special' ? '<span class="tag">특강</span>' : ''}</h3>
+        <div class="muted">${daysText(c.weekdays)}${c.teacher_id ? ' · ' + esc(tName(c.teacher_id)) + ' 선생님' : ''}</div></div>
+        <span class="muted">${list.length}명</span></div>
+      ${rows}
+      <div class="cls-foot"><button class="dark full" ${nInCls ? '' : 'disabled'} onclick="classOut('${c.id}')">반 전체 하원 보내기 (${nInCls}명)</button></div>
+    </div>`;
+  }).join('');
+  $('todayClasses').innerHTML = html || `<div class="card muted">오늘은 수업이 있는 반이 없어요. 학생·반 메뉴에서 반마다 수업 요일을 넣어 주세요.</div>`;
+  $('todayBanner').innerHTML = unchecked ? `<div class="banner" role="status">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.5h.01"/></svg>
+      <div><b>아직 확인 안 한 학생 ${unchecked}명</b><div class="muted">수업을 시작할 때 출석 또는 결석을 눌러 주세요.</div></div></div>` : '';
+}
+function setTodayFilter(f) { T.filter = f; renderToday(); }
+
+async function markIn(sid, cid) {
+  const now = new Date().toISOString();
+  const ex = T.att.find(a => a.student_id === sid && a.class_id === cid);
+  const row = { academy_id: academy.id, student_id: sid, class_id: cid, att_date: T.date, status: 'present',
+                check_in_at: ex && ex.check_in_at ? ex.check_in_at : now, method: 'teacher', marked_by: me.id, absence_reason: null, updated_at: now };
+  const { error } = await sb.from('attendance').upsert(row, { onConflict: 'student_id,class_id,att_date' });
+  if (error) return toast(errText(error));
+  toast(`${stu(sid).name} 출석`); loadToday();
+}
+async function markAbsent(sid, cid) {
+  const reason = await modal(`${stu(sid).name} 결석`, '<label style="margin-top:0" for="mIn">사유 (선택)</label><input id="mIn" class="full" placeholder="예: 감기, 가족 행사">',
+    [{ text: '취소', value: null }, { text: '결석 처리', cls: 'primary', value: () => $('mIn').value.trim() }]);
+  if (reason === null) return;
+  const row = { academy_id: academy.id, student_id: sid, class_id: cid, att_date: T.date, status: 'absent',
+                check_in_at: null, check_out_at: null, method: 'teacher', marked_by: me.id, absence_reason: reason || null, updated_at: new Date().toISOString() };
+  const { error } = await sb.from('attendance').upsert(row, { onConflict: 'student_id,class_id,att_date' });
+  if (error) return toast(errText(error));
+  toast(`${stu(sid).name} 결석 · 보강 대상에 올라갔어요`); loadToday();
+}
+async function markOut(sids) {
+  const now = new Date().toISOString();
+  const { error } = await sb.from('attendance').update({ check_out_at: now, updated_at: now })
+    .in('student_id', sids).eq('att_date', T.date).not('check_in_at', 'is', null).is('check_out_at', null);
+  if (error) return toast(errText(error));
+  toast(sids.length > 1 ? `${sids.length}명 하원 처리` : `${stu(sids[0]).name} 하원`); loadToday();
+}
+async function classOut(cid) {
+  const ids = studentsOfClass(cid).filter(s => statusOf(s.id, cid).k === 'in').map(s => s.id);
+  if (!ids.length) return;
+  if (!await confirmBox('반 전체 하원', `<b>${esc(clsName(cid))}</b>에서 등원한 학생 <b>${ids.length}명</b>을 모두 하원 처리할까요?`, '하원 보내기')) return;
+  markOut(ids);
+}
+
+async function renderTodaySide() {
+  const since = kstDate(new Date(Date.now() - 45 * 864e5));
+  const month = T.date.slice(0, 7) + '-01';
+  const [a, m, t] = await Promise.all([
+    sb.from('attendance').select('student_id,att_date,status').gte('att_date', since).not('class_id', 'is', null).order('att_date', { ascending: false }),
+    sb.from('makeup_lessons').select('id,student_id,missed_on,scheduled_at').eq('done', false).order('missed_on'),
+    sb.from('tuition_payments').select('student_id,paid').eq('billing_month', month),
+  ]);
+  // 연속 결석: 날짜별로 하루라도 출석이 있으면 출석으로 봄
+  const byStu = {};
+  (a.data || []).forEach(r => {
+    const d = (byStu[r.student_id] ||= {});
+    d[r.att_date] = d[r.att_date] === 'present' || r.status === 'present' ? 'present' : 'absent';
+  });
+  const streak = Object.entries(byStu).map(([sid, d]) => {
+    let n = 0; for (const k of Object.keys(d).sort().reverse()) { if (d[k] === 'absent') n++; else break; }
+    return { sid, n };
+  }).filter(x => x.n >= 2 && stu(x.sid).status === 'active').sort((x, y) => y.n - x.n);
+  const paid = new Set((t.data || []).filter(x => x.paid).map(x => x.student_id));
+  const unpaid = activeStudents().filter(s => !paid.has(s.id));
+  const mk = m.data || [];
+  $('todaySide').innerHTML = `
+    <div class="side-card alert"><h3>연속 결석 경고</h3>
+      ${streak.length ? streak.slice(0, 8).map(x => `<div class="side-item"><span><b>${esc(stu(x.sid).name)}</b> <span class="muted">${esc(clsName(stu(x.sid).class_id))}</span></span><span style="color:var(--bad);font-weight:700">${x.n}회 연속</span></div>`).join('') : '<div class="muted">연속 결석한 학생이 없어요.</div>'}
+      ${streak.length ? '<button class="small full" style="margin-top:10px" onclick="openTab(\'counsel\')">상담 기록하러 가기</button>' : ''}</div>
+    <div class="side-card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">보강 대기</h3><span class="muted">${mk.length}명</span></div>
+      <div style="margin-top:10px">${mk.slice(0, 6).map(x => `<div class="side-item"><span>${esc(stu(x.student_id).name)}</span><span class="muted">${md(x.missed_on)} 결석 · ${x.scheduled_at ? fmtDT(x.scheduled_at) : '일정 미정'}</span></div>`).join('') || '<div class="muted">대기 중인 보강이 없어요.</div>'}</div>
+      ${mk.length ? '<button class="small full" style="margin-top:10px" onclick="openTab(\'makeup\')">보강 관리</button>' : ''}</div>
+    <div class="side-card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">수강료 미납</h3><span class="muted">${+T.date.slice(5,7)}월분 ${unpaid.length}명</span></div>
+      <div style="margin-top:10px">${unpaid.slice(0, 6).map(s => `<div class="side-item"><span>${esc(s.name)}</span><span class="muted">${esc(clsName(s.class_id))}</span></div>`).join('') || '<div class="muted">모두 납부했어요.</div>'}</div>
+      ${unpaid.length ? '<button class="small full" style="margin-top:10px" onclick="openTab(\'tuition\')">수강료 관리</button>' : ''}</div>`;
+}
+
+function openKioskHelp() {
+  modal('태블릿 화면', `<p style="margin:0;line-height:1.7">출석 태블릿은 <b>설정 › 출석 태블릿</b>에서 원장님이 등록해요. 등록할 때 나오는 주소를 태블릿에서 한 번 열면, 그 뒤로는 <b>kiosk.html</b> 주소만 열어도 출석 화면이 떠요.</p>`,
+    [{ text: '닫기', value: false }, ...(isOwner() ? [{ text: '설정으로 가기', cls: 'primary', value: true }] : [])])
+    .then(go => { if (go) openTab('settings'); });
+}
+
+// ============================================================
+// 월간 출석부
+// ============================================================
+let MON = null;
+function initMonthly() {
+  if (!$('mMonth').value) $('mMonth').value = kstDate().slice(0, 7);
+  const keep = $('mClass').value;
+  $('mClass').innerHTML = S.classes.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('') || '<option value="">반이 없어요</option>';
+  if (keep && S.classes.some(c => c.id === keep)) $('mClass').value = keep;
+  loadMonthly();
+}
+$('mMonth').onchange = () => loadMonthly(); $('mClass').onchange = () => loadMonthly();
+async function loadMonthly() {
+  const cid = $('mClass').value, ym = $('mMonth').value;
+  if (!cid || !ym) { $('monthlyGrid').innerHTML = '<p class="muted">반을 먼저 만들어 주세요.</p>'; return; }
+  const c = cls(cid);
+  const [y, m] = ym.split('-').map(Number);
+  const last = new Date(y, m, 0).getDate();
+  const days = [];
+  for (let d = 1; d <= last; d++) {
+    const ymd = `${ym}-${String(d).padStart(2, '0')}`;
+    if ((c.weekdays || []).includes(dowOf(ymd))) days.push(ymd);
+  }
+  const { data, error } = await sb.from('attendance').select('student_id,att_date,status').eq('class_id', cid).gte('att_date', `${ym}-01`).lte('att_date', `${ym}-${last}`);
+  if (error) return toast(errText(error));
+  const map = {}; (data || []).forEach(r => map[r.student_id + r.att_date] = r.status);
+  const list = S.sc.filter(x => x.class_id === cid).map(x => stu(x.student_id)).filter(s => s.id && s.status !== 'withdrawn').sort((a,b) => a.name.localeCompare(b.name, 'ko'));
+  MON = { c, days, list, map };
+  if (!days.length) { $('monthlyGrid').innerHTML = '<p class="muted">이 반은 수업 요일이 없어요. 학생·반 메뉴에서 요일을 넣어 주세요.</p>'; return; }
+  $('monthlyGrid').innerHTML = `<table class="sheet"><thead><tr><th>학생</th>${days.map(d => `<th>${+d.slice(8)}<br><span class="muted">${DAY[dowOf(d)]}</span></th>`).join('')}<th>출석</th><th>결석</th></tr></thead><tbody>
+    ${list.map(s => {
+      let o = 0, x = 0;
+      const cells = days.map(d => { const v = map[s.id + d]; if (v === 'present') { o++; return '<td class="mk-o">○</td>'; } if (v === 'absent') { x++; return '<td class="mk-x">✕</td>'; } return '<td></td>'; }).join('');
+      return `<tr><td><b>${esc(s.name)}</b></td>${cells}<td>${o}</td><td style="color:var(--bad)">${x}</td></tr>`;
+    }).join('') || `<tr><td colspan="${days.length + 3}" class="muted">이 반에 학생이 없어요.</td></tr>`}</tbody></table>`;
+}
+function exportMonthly() {
+  if (!MON || !MON.days.length) return toast('내려받을 출석부가 없어요');
+  const head = ['학생', ...MON.days.map(d => `${+d.slice(5,7)}/${+d.slice(8)}(${DAY[dowOf(d)]})`), '출석', '결석'];
+  const rows = MON.list.map(s => {
+    let o = 0, x = 0;
+    const cells = MON.days.map(d => { const v = MON.map[s.id + d]; if (v === 'present') { o++; return '○'; } if (v === 'absent') { x++; return '✕'; } return ''; });
+    return [s.name, ...cells, o, x];
+  });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), '출석부');
+  XLSX.writeFile(wb, `출석부_${MON.c.name}_${$('mMonth').value}.xlsx`);
+}
+
+// ============================================================
+// 보강
+// ============================================================
+let mkMode = 'todo';
+document.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => {
+  mkMode = b.dataset.mk; document.querySelectorAll('[data-mk]').forEach(x => x.classList.toggle('on', x === b)); loadMakeup();
+});
+const toLocalInput = iso => iso ? new Date(new Date(iso).getTime() + 9 * 36e5).toISOString().slice(0, 16) : '';
+async function loadMakeup() {
+  const { data, error } = await sb.from('makeup_lessons').select('*').eq('done', mkMode === 'done').order('missed_on', { ascending: mkMode !== 'done' }).limit(300);
+  if (error) return toast(errText(error));
+  const list = data || [];
+  $('makeupList').innerHTML = list.length ? `<table><thead><tr><th>학생</th><th>반</th><th>결석일</th><th>보강 일시</th><th>메모</th><th></th></tr></thead><tbody>
+    ${list.map(x => `<tr><td><b>${esc(stu(x.student_id).name)}</b></td><td>${esc(clsName(x.class_id))}</td><td>${md(x.missed_on)}</td>
+      <td><input type="datetime-local" value="${toLocalInput(x.scheduled_at)}" onchange="saveMakeup('${x.id}',{scheduled_at:this.value?new Date(this.value+'+09:00').toISOString():null})"></td>
+      <td><input value="${esc(x.memo)}" placeholder="메모" onchange="saveMakeup('${x.id}',{memo:this.value})"></td>
+      <td style="text-align:right">${x.done ? `<button class="small" onclick="saveMakeup('${x.id}',{done:false},true)">대기로 되돌리기</button>` : `<button class="small primary" onclick="saveMakeup('${x.id}',{done:true},true)">완료</button>`}</td></tr>`).join('')}
+    </tbody></table>` : `<p class="muted">${mkMode === 'done' ? '완료된 보강이 없어요.' : '대기 중인 보강이 없어요.'}</p>`;
+}
+async function saveMakeup(id, patch, reload) {
+  const { error } = await sb.from('makeup_lessons').update(patch).eq('id', id);
+  if (error) return toast(errText(error));
+  toast('저장했어요'); if (reload) loadMakeup();
+}
+
+// ============================================================
+// 상담
+// ============================================================
+function initCounsel() {
+  const opts = activeStudents().map(s => `<option value="${s.id}">${esc(s.name)} (${esc(clsName(s.class_id))})</option>`).join('');
+  const k1 = $('cStudent').value, k2 = $('cFilter').value;
+  $('cStudent').innerHTML = '<option value="">학생을 고르세요</option>' + opts;
+  $('cFilter').innerHTML = '<option value="">최근 기록 전체</option>' + opts;
+  $('cStudent').value = k1; $('cFilter').value = k2;
+  if (!$('cDate').value) $('cDate').value = kstDate();
+  loadNotes();
+}
+$('cFilter').onchange = () => loadNotes();
+async function loadNotes() {
+  let q = sb.from('counseling_notes').select('*').order('noted_on', { ascending: false }).order('created_at', { ascending: false }).limit(100);
+  if ($('cFilter').value) q = q.eq('student_id', $('cFilter').value);
+  const { data, error } = await q;
+  if (error) return toast(errText(error));
+  $('noteList').innerHTML = (data || []).map(n => `<div style="padding:14px 0;border-bottom:1px solid #ECEDF1">
+      <div class="row" style="justify-content:space-between"><b>${esc(stu(n.student_id).name)}</b><span class="muted">${n.noted_on} · ${esc(tName(n.teacher_id))}</span></div>
+      <div style="margin-top:6px;white-space:pre-wrap;line-height:1.6">${esc(n.content)}</div>
+      ${n.teacher_id === me.id || isOwner() ? `<button class="small danger" style="margin-top:8px" onclick="deleteNote('${n.id}')">삭제</button>` : ''}</div>`).join('') || '<p class="muted">상담 기록이 없어요.</p>';
+}
+async function addNote() {
+  const student_id = $('cStudent').value, content = $('cContent').value.trim();
+  if (!student_id) return toast('학생을 골라 주세요');
+  if (!content) return toast('내용을 적어 주세요');
+  const { error } = await sb.from('counseling_notes').insert({ academy_id: academy.id, student_id, teacher_id: me.id, noted_on: $('cDate').value || kstDate(), content });
+  if (error) return toast(errText(error));
+  $('cContent').value = ''; toast('저장했어요'); loadNotes();
+}
+async function deleteNote(id) {
+  if (!await confirmBox('상담 기록 삭제', '이 기록을 지울까요? 되돌릴 수 없어요.', '삭제')) return;
+  const { error } = await sb.from('counseling_notes').delete().eq('id', id);
+  if (error) return toast(errText(error));
+  loadNotes();
+}
+
+// ============================================================
+// 수강료
+// ============================================================
+function initTuition() { if (!$('tMonth').value) $('tMonth').value = kstDate().slice(0, 7); loadTuition(); }
+$('tMonth').onchange = () => loadTuition();
+async function loadTuition() {
+  const month = $('tMonth').value + '-01';
+  const { data, error } = await sb.from('tuition_payments').select('*').eq('billing_month', month);
+  if (error) return toast(errText(error));
+  const map = Object.fromEntries((data || []).map(r => [r.student_id, r]));
+  const list = activeStudents();
+  const nPaid = list.filter(s => map[s.id] && map[s.id].paid).length;
+  $('tuitionKpis').innerHTML = `
+    <div class="kpi"><div class="l">재원생</div><div class="v">${list.length}<small> 명</small></div></div>
+    <div class="kpi"><div class="l">납부</div><div class="v" style="color:var(--ok)">${nPaid}<small> 명</small></div></div>
+    <div class="kpi"><div class="l">미납</div><div class="v" style="color:var(--bad)">${list.length - nPaid}<small> 명</small></div></div>`;
+  $('tuitionList').innerHTML = list.length ? `<table><thead><tr><th>학생</th><th>정규반</th><th>납부</th><th>납부일</th><th>메모</th></tr></thead><tbody>
+    ${list.map(s => { const r = map[s.id] || {}; return `<tr><td><b>${esc(s.name)}</b></td><td>${esc(clsName(s.class_id))}</td>
+      <td><label style="margin:0;display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" style="width:22px;height:22px;min-height:auto" ${r.paid ? 'checked' : ''} onchange="savePay('${s.id}',{paid:this.checked,paid_on:this.checked?'${kstDate()}':null},true)"> ${r.paid ? '<span class="tag ok">납부</span>' : '<span class="tag bad">미납</span>'}</label></td>
+      <td><input type="date" value="${r.paid_on || ''}" onchange="savePay('${s.id}',{paid_on:this.value||null})"></td>
+      <td><input value="${esc(r.memo)}" placeholder="메모" onchange="savePay('${s.id}',{memo:this.value})"></td></tr>`; }).join('')}
+    </tbody></table>` : '<p class="muted">재원생이 없어요.</p>';
+}
+async function savePay(sid, patch, reload) {
+  const row = { academy_id: academy.id, student_id: sid, billing_month: $('tMonth').value + '-01', ...patch };
+  const { error } = await sb.from('tuition_payments').upsert(row, { onConflict: 'student_id,billing_month' });
+  if (error) return toast(errText(error));
+  toast('저장했어요'); if (reload) loadTuition();
+}
+
+// ============================================================
+// 학생·반
+// ============================================================
+const dayBoxes = (sel = [], name = 'd') => [1,2,3,4,5,6,0].map(d => `<label><input type="checkbox" name="${name}" value="${d}" ${sel.includes(d) ? 'checked' : ''}><span>${DAY[d]}</span></label>`).join('');
+const pickedDays = name => [...document.querySelectorAll(`input[name="${name}"]:checked`)].map(x => +x.value);
+const teacherOpts = sel => '<option value="">(없음)</option>' + S.teachers.filter(t => t.status === 'approved').map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+const regularOpts = (sel, empty = '(반 없음)') => `<option value="">${empty}</option>` + S.classes.filter(c => c.kind !== 'special').map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+const STATUS = { active: ['재원', 'ok'], paused: ['휴원', ''], withdrawn: ['퇴원', 'bad'] };
+const validPin = p => /^\d{4}$/.test(p);
+const cleanPhone = p => (p || '').replace(/[^\d-]/g, '').trim();
+
+$('clKind').onchange = () => document.querySelectorAll('.clPeriod').forEach(e => e.classList.toggle('hidden', $('clKind').value !== 'special'));
+function renderPeople() {
+  $('clDays').innerHTML = dayBoxes([], 'clD');
+  $('clTeacher').innerHTML = teacherOpts('');
+  const k = $('stClass').value; $('stClass').innerHTML = regularOpts(k);
+  const f = $('stFilter').value; $('stFilter').innerHTML = '<option value="">전체 반</option>' + S.classes.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join(''); $('stFilter').value = f;
+  if (!$('stEnrolled').value) $('stEnrolled').value = kstDate();
+  renderClasses(); renderStudents();
+}
+function renderClasses() {
+  $('classRows').innerHTML = S.classes.length ? S.classes.map(c => `<tr>
+      <td><b>${esc(c.name)}</b></td>
+      <td>${c.kind === 'special' ? `<span class="tag">특강</span> <span class="muted">${md(c.starts_on)}~${md(c.ends_on)}</span>` : '정규'}</td>
+      <td>${daysText(c.weekdays)}</td><td>${esc(tName(c.teacher_id))}</td>
+      <td class="muted">${studentsOfClass(c.id).length}명</td>
+      <td style="text-align:right;white-space:nowrap"><button class="small" onclick="editClass('${c.id}')">수정</button> <button class="small danger" onclick="deleteClass('${c.id}')">삭제</button></td></tr>`).join('')
+    : '<tr><td colspan="6" class="muted">아직 반이 없어요.</td></tr>';
+}
+async function addClass() {
+  const name = $('clName').value.trim(); if (!name) return toast('반 이름을 입력해 주세요');
+  const kind = $('clKind').value;
+  const row = { academy_id: academy.id, name, kind, weekdays: pickedDays('clD'), teacher_id: $('clTeacher').value || null,
+                starts_on: kind === 'special' ? ($('clStart').value || null) : null, ends_on: kind === 'special' ? ($('clEnd').value || null) : null };
+  if (!row.weekdays.length) return toast('수업 요일을 하나 이상 골라 주세요');
+  const { error } = await sb.from('classes').insert(row);
+  if (error) return toast(errText(error));
+  $('clName').value = ''; toast(`${name} 반을 만들었어요`); await loadBase(); renderPeople();
+}
+async function editClass(id) {
+  const c = cls(id);
+  const ok = await modal(`${c.name} 수정`, `
+    <label style="margin-top:0">반 이름</label><input id="eName" class="full" value="${esc(c.name)}">
+    <label>종류</label><select id="eKind" class="full"><option value="regular">정규</option><option value="special" ${c.kind === 'special' ? 'selected' : ''}>특강</option></select>
+    <label>담당 선생님</label><select id="eTeacher" class="full">${teacherOpts(c.teacher_id)}</select>
+    <label>수업 요일</label><div class="days">${dayBoxes(c.weekdays || [], 'eD')}</div>
+    <div class="row" style="margin-top:4px"><div class="grow"><label>특강 시작일</label><input id="eStart" type="date" class="full" value="${c.starts_on || ''}"></div>
+    <div class="grow"><label>특강 종료일</label><input id="eEnd" type="date" class="full" value="${c.ends_on || ''}"></div></div>
+    <p class="muted">기간은 특강일 때만 쓰여요.</p>`,
+    [{ text: '취소', value: false }, { text: '저장', cls: 'primary', value: () => ({ name: $('eName').value.trim(), kind: $('eKind').value, teacher_id: $('eTeacher').value || null, weekdays: pickedDays('eD'),
+        starts_on: $('eKind').value === 'special' ? ($('eStart').value || null) : null, ends_on: $('eKind').value === 'special' ? ($('eEnd').value || null) : null }) }]);
+  if (!ok) return;
+  if (!ok.name) return toast('반 이름을 입력해 주세요');
+  const { error } = await sb.from('classes').update(ok).eq('id', id);
+  if (error) return toast(errText(error));
+  toast('저장했어요'); await loadBase(); renderPeople();
+}
+async function deleteClass(id) {
+  const c = cls(id);
+  if (!await confirmBox('반 삭제', `<b>${esc(c.name)}</b> 반을 지울까요?<br>학생은 지워지지 않고 이 반에서만 빠져요. 이 반에 배정된 단어시험이 있으면 배정이 풀려요.`, '삭제')) return;
+  const { error } = await sb.from('classes').delete().eq('id', id);
+  if (error) return toast(errText(error));
+  toast('삭제했어요'); await loadBase(); renderPeople();
+}
+
+$('stFilter').onchange = renderStudents; $('stShowOff').onchange = renderStudents; $('stSearch').oninput = renderStudents;
+function renderStudents() {
+  const f = $('stFilter').value, off = $('stShowOff').checked, q = $('stSearch').value.trim();
+  const list = S.students.filter(s => (!f || classIdsOf(s.id).includes(f) || s.class_id === f) && (off || s.status === 'active') && (!q || s.name.includes(q)));
+  $('studentRows').innerHTML = list.length ? list.map(s => {
+    const sp = classIdsOf(s.id).filter(id => id !== s.class_id).map(id => `<span class="tag">${esc(clsName(id))}</span>`).join(' ');
+    const [st, stc] = STATUS[s.status] || STATUS.active;
+    return `<tr><td><b>${esc(s.name)}</b></td><td>${esc(clsName(s.class_id))}</td><td>${sp || '<span class="muted">-</span>'}</td>
+      <td>${esc(s.parent_phone) || '<span class="muted">미입력</span>'}</td><td>${esc([s.school, s.grade].filter(Boolean).join(' '))}</td>
+      <td><span class="tag ${stc}">${st}</span></td>
+      <td style="text-align:right;white-space:nowrap"><button class="small" onclick="editStudent('${s.id}')">수정</button>
+        <button class="small" onclick="resetPin('${s.id}')">PIN 재설정</button>
+        ${s.status === 'withdrawn' ? `<button class="small danger" onclick="deleteStudent('${s.id}')">삭제</button>` : ''}</td></tr>`;
+  }).join('') : '<tr><td colspan="7" class="muted">학생이 없어요.</td></tr>';
+}
+async function syncClasses(sid, wanted) {
+  const have = classIdsOf(sid);
+  const add = wanted.filter(id => !have.includes(id)), del = have.filter(id => !wanted.includes(id));
+  if (add.length) { const { error } = await sb.from('student_classes').insert(add.map(class_id => ({ student_id: sid, class_id }))); if (error) throw error; }
+  if (del.length) { const { error } = await sb.from('student_classes').delete().eq('student_id', sid).in('class_id', del); if (error) throw error; }
+}
+async function addStudent() {
+  const name = $('stName').value.trim(), class_id = $('stClass').value || null, pin = $('stPin').value.trim();
+  if (!name) return toast('이름을 입력해 주세요');
+  if (!validPin(pin)) return toast('단어시험 PIN은 숫자 4자리예요');
+  const row = { academy_id: academy.id, name, class_id, pin_hash: pin, parent_phone: cleanPhone($('stPhone').value) || null,
+                school: $('stSchool').value.trim() || null, grade: $('stGrade').value.trim() || null, enrolled_on: $('stEnrolled').value || null, status: 'active', active: true };
+  const { data, error } = await sb.from('students').insert(row).select('id').single();
+  if (error) return toast(errText(error));
+  if (class_id) { const r = await sb.from('student_classes').insert({ student_id: data.id, class_id }); if (r.error) toast(errText(r.error)); }
+  ['stName','stPin','stPhone','stSchool','stGrade'].forEach(i => $(i).value = ''); $('stName').focus();
+  toast(`${name} 학생을 추가했어요`); await loadBase(); renderPeople();
+}
+async function editStudent(id) {
+  const s = stu(id);
+  const specials = S.classes.filter(c => c.kind === 'special');
+  const mineSp = classIdsOf(id);
+  const v = await modal(`${s.name} 정보 수정`, `
+    <div class="grid-form">
+      <div><label style="margin-top:0">이름</label><input id="eName" value="${esc(s.name)}"></div>
+      <div><label style="margin-top:0">정규반</label><select id="eClass">${regularOpts(s.class_id)}</select></div>
+      <div><label>학부모 전화번호</label><input id="ePhone" inputmode="tel" value="${esc(s.parent_phone)}"></div>
+      <div><label>상태</label><select id="eStatus"><option value="active">재원</option><option value="paused" ${s.status === 'paused' ? 'selected' : ''}>휴원</option><option value="withdrawn" ${s.status === 'withdrawn' ? 'selected' : ''}>퇴원</option></select></div>
+      <div><label>학교</label><input id="eSchool" value="${esc(s.school)}"></div>
+      <div><label>학년</label><input id="eGrade" value="${esc(s.grade)}"></div>
+      <div><label>등록일</label><input id="eEnrolled" type="date" value="${s.enrolled_on || ''}"></div>
+    </div>
+    <label>특강</label>
+    ${specials.length ? specials.map(c => `<label style="margin:6px 0;display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" name="eSp" value="${c.id}" style="width:20px;height:20px;min-height:auto" ${mineSp.includes(c.id) ? 'checked' : ''}> ${esc(c.name)} <span class="muted">${daysText(c.weekdays)}</span></label>`).join('') : '<p class="muted" style="margin:0">특강 반이 없어요.</p>'}
+    <p class="muted">휴원·퇴원이면 출석 명단과 단어시험 로그인에서 빠져요. 기록은 남아요.</p>`,
+    [{ text: '취소', value: null }, { text: '저장', cls: 'primary', value: () => ({
+        name: $('eName').value.trim(), class_id: $('eClass').value || null, parent_phone: cleanPhone($('ePhone').value) || null, status: $('eStatus').value,
+        school: $('eSchool').value.trim() || null, grade: $('eGrade').value.trim() || null, enrolled_on: $('eEnrolled').value || null,
+        sp: [...document.querySelectorAll('input[name="eSp"]:checked')].map(x => x.value) }) }]);
+  if (!v) return;
+  if (!v.name) return toast('이름을 입력해 주세요');
+  busy(true);
+  try {
+    const { sp, ...row } = v; row.active = row.status === 'active';
+    const { error } = await sb.from('students').update(row).eq('id', id);
+    if (error) throw error;
+    await syncClasses(id, [...new Set([...(row.class_id ? [row.class_id] : []), ...sp])]);
+    toast('저장했어요');
+  } catch (e) { toast(errText(e)); }
+  busy(false); await loadBase(); renderPeople();
+}
+async function resetPin(id) {
+  const s = stu(id);
+  const v = await modal(`${s.name} 단어시험 PIN 재설정`, '<label style="margin-top:0" for="mIn">새 PIN (숫자 4자리)</label><input id="mIn" class="full" inputmode="numeric" maxlength="4">',
+    [{ text: '취소', value: null }, { text: '저장', cls: 'primary', value: () => $('mIn').value.trim(), check: () => validPin($('mIn').value.trim()) || (toast('숫자 4자리를 입력해 주세요'), false) }]);
+  if (!v) return;
+  const { error } = await sb.from('students').update({ pin_hash: v }).eq('id', id);
+  if (error) return toast(errText(error));
+  toast('PIN을 바꿨어요');
+}
+async function deleteStudent(id) {
+  const s = stu(id);
+  if (!await confirmBox('학생 완전 삭제', `<b>${esc(s.name)}</b> 학생과 <b>출석·상담·시험 기록 전부</b>를 지울까요? 되돌릴 수 없어요.`, '완전 삭제')) return;
+  const { error } = await sb.from('students').delete().eq('id', id);
+  if (error) return toast(errText(error));
+  toast('삭제했어요'); await loadBase(); renderPeople();
+}
+
+// ---------- 엑셀 일괄 등록 ----------
+async function readRows(file) {
+  const buf = await file.arrayBuffer();
+  let wb;
+  if (/\.csv$/i.test(file.name)) {
+    let text;
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { text = new TextDecoder('euc-kr').decode(buf); }
+    wb = XLSX.read(text.replace(/^﻿/, ''), { type: 'string', raw: true });
+  } else wb = XLSX.read(buf, { type: 'array' });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  return XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false }).map(r => r.map(v => String(v ?? '').trim())).filter(r => r.some(v => v));
+}
+function mapColumns(rows, keys) {
+  const head = (rows[0] || []).map(h => h.toLowerCase().replace(/\s/g, ''));
+  const idx = {}, used = new Set(); let found = false;
+  for (const exact of [true, false]) for (const [k, words] of Object.entries(keys)) {
+    if (idx[k] !== undefined) continue;
+    const i = head.findIndex((h, j) => !used.has(j) && words.some(w => exact ? h === w : h.includes(w)));
+    if (i >= 0) { idx[k] = i; used.add(i); found = true; }
+  }
+  if (!found) { Object.keys(keys).forEach((k, i) => idx[k] = i); return { idx, body: rows }; }
+  Object.keys(keys).forEach(k => { if (idx[k] === undefined) idx[k] = -1; });
+  return { idx, body: rows.slice(1) };
+}
+function downloadStudentTemplate() {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['이름','반','PIN','학부모번호','학교','학년'], ['홍길동','M2 정규반','1234','010-1234-5678','도봉초','5'], ['김영희','M2 정규반','0527','010-9876-5432','창동중','1']]), '학생');
+  XLSX.writeFile(wb, '학생등록_양식.xlsx');
+}
+let stPending = [];
+$('stFile').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const rows = await readRows(file);
+    const { idx, body } = mapColumns(rows, { name: ['이름','name','학생'], cls: ['반','class'], pin: ['pin','비밀번호','비번'], phone: ['학부모번호','학부모','전화','연락처','phone'], school: ['학교','school'], grade: ['학년','grade'] });
+    const col = (r, k) => idx[k] >= 0 ? (r[idx[k]] || '') : '';
+    stPending = body.map(r => {
+      let pin = col(r, 'pin'); if (/^\d{1,3}$/.test(pin)) pin = pin.padStart(4, '0');
+      const x = { name: col(r, 'name'), cls: col(r, 'cls'), pin, phone: cleanPhone(col(r, 'phone')), school: col(r, 'school'), grade: col(r, 'grade') };
+      x.problem = !x.name ? '이름 없음' : !validPin(pin) ? 'PIN이 숫자 4자리가 아님' : '';
+      return x;
+    });
+    const ok = stPending.filter(x => !x.problem);
+    const newCls = [...new Set(ok.map(x => x.cls).filter(c => c && !S.classes.some(k => k.name === c)))];
+    $('stPreview').innerHTML = `
+      <p class="muted">${stPending.length}줄 중 <b>${ok.length}명</b> 등록 가능${newCls.length ? ` · 새로 만들 반: ${newCls.map(esc).join(', ')} (요일은 나중에 넣어 주세요)` : ''}</p>
+      <div class="scroll"><table><thead><tr><th>이름</th><th>반</th><th>PIN</th><th>학부모번호</th><th>학교·학년</th><th></th></tr></thead><tbody>
+      ${stPending.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.cls) || '<span class="muted">(반 없음)</span>'}</td><td>${x.problem ? esc(x.pin) : '••••'}</td><td>${esc(x.phone)}</td><td>${esc([x.school, x.grade].filter(Boolean).join(' '))}</td>
+        <td>${x.problem ? `<span class="tag bad">${x.problem}</span>` : '<span class="tag ok">OK</span>'}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="row" style="margin-top:10px"><button class="primary grow" onclick="saveStudents()" ${ok.length ? '' : 'disabled'}>${ok.length}명 등록하기</button><button onclick="clearStPreview()">취소</button></div>`;
+  } catch (err) { toast('파일을 읽지 못했어요: ' + err.message); }
+};
+function clearStPreview() { stPending = []; $('stPreview').innerHTML = ''; $('stFile').value = ''; }
+async function saveStudents() {
+  const ok = stPending.filter(x => !x.problem); if (!ok.length) return;
+  busy(true);
+  try {
+    const newCls = [...new Set(ok.map(x => x.cls).filter(c => c && !S.classes.some(k => k.name === c)))];
+    if (newCls.length) { const { error } = await sb.from('classes').insert(newCls.map(name => ({ academy_id: academy.id, name }))); if (error) throw error; }
+    const { data: cl } = await sb.from('classes').select('id,name');
+    const map = Object.fromEntries((cl || []).map(c => [c.name, c.id]));
+    const { data, error } = await sb.from('students').insert(ok.map(x => ({ academy_id: academy.id, class_id: map[x.cls] || null, name: x.name, pin_hash: x.pin,
+      parent_phone: x.phone || null, school: x.school || null, grade: x.grade || null, enrolled_on: kstDate(), status: 'active', active: true }))).select('id,class_id');
+    if (error) throw error;
+    const links = (data || []).filter(s => s.class_id).map(s => ({ student_id: s.id, class_id: s.class_id }));
+    if (links.length) { const r = await sb.from('student_classes').insert(links); if (r.error) throw r.error; }
+    toast(`${ok.length}명을 등록했어요`); clearStPreview(); await loadBase(); renderPeople();
+  } catch (e) { toast(errText(e)); }
+  finally { busy(false); }
+}
+
+// ============================================================
+// 설정
+// ============================================================
+async function loadSettings() {
+  await loadBase();
+  $('setClose').value = (settings.close_time || '22:00').slice(0, 5);
+  $('setClose').disabled = !isOwner(); $('setCloseBtn').classList.toggle('hidden', !isOwner());
+  if (!isOwner()) return;
+  const { data, error } = await sb.from('kiosk_devices').select('*').order('created_at');
+  if (error) toast(errText(error));
+  $('kioskRows').innerHTML = (data || []).map(k => `<tr><td><b>${esc(k.name)}</b></td><td>${k.active ? '<span class="tag ok">사용 중</span>' : '<span class="tag">중지</span>'}</td>
+      <td class="muted">${k.last_seen_at ? fmtDT(k.last_seen_at) : '아직 없음'}</td>
+      <td style="text-align:right;white-space:nowrap"><button class="small" onclick="toggleKiosk('${k.id}',${!k.active})">${k.active ? '사용 중지' : '다시 사용'}</button> <button class="small danger" onclick="deleteKiosk('${k.id}')">삭제</button></td></tr>`).join('')
+    || '<tr><td colspan="4" class="muted">등록된 태블릿이 없어요.</td></tr>';
+  const st = { approved: ['승인됨', 'ok'], pending: ['승인 대기', 'red'], rejected: ['거절', 'bad'] };
+  $('teacherRows').innerHTML = S.teachers.map(t => { const [l, c] = st[t.status] || [t.status, '']; return `<tr><td><b>${esc(t.name)}</b></td><td class="muted">${esc(t.email)}</td>
+      <td>${t.role === 'owner' ? '원장' : '선생님'}</td><td><span class="tag ${c}">${l}</span></td>
+      <td style="text-align:right;white-space:nowrap">${t.role === 'owner' ? '' : `
+        ${t.status !== 'approved' ? `<button class="small primary" onclick="setTeacher('${t.id}','approved')">승인</button>` : ''}
+        ${t.status === 'pending' ? `<button class="small" onclick="setTeacher('${t.id}','rejected')">거절</button>` : ''}
+        <button class="small danger" onclick="removeTeacher('${t.id}')">삭제</button>`}</td></tr>`; }).join('');
+}
+async function saveClose() {
+  const v = $('setClose').value; if (!v) return toast('시각을 입력해 주세요');
+  const { error } = await sb.from('academy_settings').update({ close_time: v, updated_at: new Date().toISOString() }).eq('academy_id', academy.id);
+  if (error) return toast(errText(error));
+  toast('마감 시각을 저장했어요');
+}
+async function registerKiosk() {
+  const name = $('kName').value.trim(); if (!name) return toast('태블릿 이름을 입력해 주세요');
+  const { data: token, error } = await sb.rpc('kiosk_register', { p_name: name });
+  if (error) return toast(errText(error));
+  $('kName').value = '';
+  const url = new URL('kiosk.html', location.href); url.hash = `k=${token}&a=${encodeURIComponent(academy.name)}`;
+  await modal('태블릿 등록 주소', `
+    <p style="margin-top:0;line-height:1.6">아래 주소를 <b>${esc(name)}</b>에서 한 번 열어 주세요. 열면 등록이 끝나고, 그 뒤로는 출석 화면이 바로 떠요.</p>
+    <textarea id="kUrl" class="full" readonly style="min-height:90px;font-size:13px">${esc(url.href)}</textarea>
+    <div class="msg err">이 주소는 지금 한 번만 보여요. 다른 사람에게 보내지 마세요. 잃어버리면 태블릿을 새로 등록하면 돼요.</div>`,
+    [{ text: '주소 복사', value: () => { navigator.clipboard && navigator.clipboard.writeText(url.href); toast('복사했어요'); return true; } }, { text: '닫기', cls: 'primary', value: true }]);
+  loadSettings();
+}
+async function toggleKiosk(id, active) {
+  const { error } = await sb.from('kiosk_devices').update({ active }).eq('id', id);
+  if (error) return toast(errText(error));
+  loadSettings();
+}
+async function deleteKiosk(id) {
+  if (!await confirmBox('태블릿 삭제', '이 태블릿 등록을 지울까요? 그 기기에서는 출석 화면이 더 이상 열리지 않아요.', '삭제')) return;
+  const { error } = await sb.from('kiosk_devices').delete().eq('id', id);
+  if (error) return toast(errText(error));
+  loadSettings();
+}
+async function setTeacher(id, status) {
+  const { error } = await sb.rpc('set_teacher_status', { p_teacher_id: id, p_status: status });
+  if (error) return toast(errText(error));
+  toast(status === 'approved' ? '승인했어요' : '처리했어요'); loadSettings();
+}
+async function removeTeacher(id) {
+  if (!await confirmBox('선생님 삭제', '목록에서 삭제할까요? 그 계정은 다시 합류 신청을 할 수 있어요.', '삭제')) return;
+  const { error } = await sb.rpc('remove_teacher', { p_teacher_id: id });
+  if (error) return toast(errText(error));
+  loadSettings();
+}
+
+// 시작
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') show('authView'); });
+loadMe();
+</script>
+</body>
+</html>
