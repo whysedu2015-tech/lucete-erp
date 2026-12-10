@@ -11,6 +11,8 @@
 - 학부모 알림(알림톡)이 연결되기 전에는 화면에 "학부모님께 알림을 보냈어요" 같은 문구를 쓰지 않는다.
 - 길이가 긴 SQL은 채팅에 붙이지 말고 파일로 주고, 실행 전에 첫 줄 `begin;`과 마지막 줄 `commit;`을 확인하게 한다 (채팅 복사 시 잘린 적 있음).
 - 지각 기능은 쓰지 않는다 (출석 상태는 출석·결석·하원만).
+- 새 표를 만드는 SQL에는 RLS 규칙과 함께 **`grant select, insert, update, delete ... to authenticated`도 꼭 넣는다** (이 프로젝트는 새 표에 권한이 자동으로 주어지지 않아 "permission denied"가 난 적 있음).
+- 앱을 고쳐 올린 뒤에는 브라우저가 옛 버전을 보여줄 수 있으니 Ctrl + Shift + R 새로고침을 안내한다.
 
 ## 구조
 - `index.html` 관리 페이지(원장·선생님), `kiosk.html` 출석 태블릿, `config.js` Supabase 공개 키
