@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B2340">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="루체테어학원" id="appleTitle">
+<title>루체테어학원</title>
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="manifest" id="manifestLink">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<style>
+  :root{--navy:#1B2340;--navy2:#252F52;--red:#D7141C;--red-d:#A80F15;--bg:#F4F5F7;--line:#E4E5EA;--text:#1B1F2A;--sub:#5D6373;--ok:#17805A;--ok-soft:#E3F3EC;--bad:#B42318;--bad-soft:#FDECEA}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:'Noto Sans KR',-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:var(--bg);color:var(--text);font-size:15px}
+  .hidden{display:none !important}
+  button{font:inherit;cursor:pointer;border:1px solid #CDD0D8;background:#fff;color:var(--text);border-radius:12px;padding:10px 14px;min-height:44px}
+  button.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+  input{font:inherit;border:1px solid #CDD0D8;border-radius:12px;padding:12px 14px;width:100%;min-height:50px;background:#fff;font-size:17px}
+  input:focus{outline:2px solid #F3B8B2;border-color:var(--red)}
+  label{display:block;font-size:14px;color:var(--sub);margin:16px 0 6px;font-weight:500}
+  .muted{color:var(--sub);font-size:13px}
+
+  /* 로그인 */
+  .login{min-height:100vh;display:flex;flex-direction:column}
+  .login-top{background:var(--navy);color:#fff;padding:calc(48px + env(safe-area-inset-top)) 28px 36px}
+  .login-top img{width:190px;display:block}
+  .login-top h1{margin:26px 0 6px;font-size:28px;font-weight:900}
+  .login-top p{margin:0;color:#C9CFE3}
+  .login-box{padding:8px 24px 40px;max-width:480px;width:100%;margin:0 auto}
+  .login-box .primary{width:100%;margin-top:22px;min-height:54px;font-size:17px}
+  .err{background:var(--bad-soft);color:var(--bad);padding:12px 14px;border-radius:12px;margin-top:14px;font-size:14px}
+
+  /* 메인 */
+  header{background:var(--navy);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 14px;position:sticky;top:0;z-index:5}
+  header .row1{display:flex;align-items:center;gap:10px}
+  header img{height:26px}
+  header .acad{font-weight:700;font-size:16px;flex:1}
+  header button{background:transparent;color:#DCE3FF;border-color:#3A4466;min-height:36px;padding:5px 10px;font-size:13px}
+  .kids{display:flex;gap:8px;margin-top:12px;overflow-x:auto}
+  .kids button{background:var(--navy2);border:0;color:#DCE3FF;border-radius:99px;min-height:38px;padding:6px 16px;white-space:nowrap}
+  .kids button.on{background:#fff;color:var(--navy);font-weight:700}
+  main{padding:14px 14px calc(90px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+  .card{background:#fff;border-radius:16px;padding:18px;margin-bottom:12px}
+  .card h3{margin:0 0 12px;font-size:17px}
+  .alert-box{background:#FFF7E6;border:1px solid #F5D9A6;border-radius:16px;padding:16px;margin-bottom:12px}
+  .alert-box b{display:block;margin-bottom:4px}
+  .alert-box button{margin-top:10px;width:100%}
+  .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+  .sum div{background:#fff;border-radius:14px;padding:14px;text-align:center}
+  .sum b{display:block;font-size:24px;font-weight:900;margin-top:2px}
+  .mon{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .mon b{font-size:18px}
+  .mon button{min-width:44px;padding:6px}
+  .item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #F0F1F4}
+  .item:last-child{border-bottom:0}
+  .item .d{font-weight:700}
+  .tag{display:inline-block;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}
+  .tag.ok{background:var(--ok-soft);color:var(--ok)} .tag.bad{background:var(--bad-soft);color:var(--bad)} .tag.gray{background:#EEF0F4;color:#3C4252}
+  .notice{padding:14px 0;border-bottom:1px solid #F0F1F4}
+  .notice:last-child{border-bottom:0}
+  .notice .t{font-weight:700;font-size:16px}
+  .notice .b{margin-top:6px;white-space:pre-wrap;line-height:1.6}
+  .score{font-size:20px;font-weight:900}
+  nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+  nav button{flex:1;border:0;border-radius:0;background:transparent;color:var(--sub);min-height:60px;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+  nav button svg{width:22px;height:22px}
+  nav button.on{color:var(--red);font-weight:700}
+  .empty{color:var(--sub);text-align:center;padding:20px 0}
+  #toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1F2A1F;color:#fff;padding:12px 18px;border-radius:12px;opacity:0;transition:.2s;z-index:20;pointer-events:none;max-width:90vw}
+  #toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<!-- 로그인 -->
+<div id="loginView" class="login hidden">
+  <div class="login-top">
+    <img src="assets/logo-white.png" alt="루체테어학원">
+    <h1>학부모 로그인</h1>
+    <p>출결 알림과 학원 소식을 받아 보세요</p>
+  </div>
+  <div class="login-box">
+    <label for="lId">학생 아이디</label>
+    <input id="lId" autocomplete="username" autocapitalize="none" placeholder="예: kis26055">
+    <label for="lPw">학부모 전화번호 뒷 4자리</label>
+    <input id="lPw" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password" placeholder="••••">
+    <button class="primary" id="lBtn">로그인</button>
+    <div id="lErr"></div>
+    <p class="muted" style="margin-top:18px;line-height:1.6">학생 아이디는 학원에서 받은 아이디예요. 모르시면 학원에 문의해 주세요.<br>형제자매가 함께 다니면 한 아이 아이디로 로그인해도 모두 보여요.</p>
+  </div>
+</div>
+
+<!-- 메인 -->
+<div id="mainView" class="hidden">
+  <header>
+    <div class="row1">
+      <span class="acad" id="hAcad"></span>
+      <button onclick="logout()">로그아웃</button>
+    </div>
+    <div class="kids" id="kids"></div>
+  </header>
+  <main>
+    <div id="pushBox"></div>
+
+    <section id="tab-att">
+      <div class="mon"><button onclick="moveMonth(-1)" aria-label="이전 달">‹</button><b id="monLabel"></b><button onclick="moveMonth(1)" aria-label="다음 달">›</button></div>
+      <div class="sum" id="attSum"></div>
+      <div class="card"><h3>출결 기록</h3><div id="attList"></div></div>
+    </section>
+
+    <section id="tab-mk" class="hidden">
+      <div class="card"><h3>보강 일정</h3><div id="mkList"></div></div>
+    </section>
+
+    <section id="tab-test" class="hidden">
+      <div class="card"><h3>단어시험 <span class="muted">(외부교재)</span></h3>
+        <p class="muted" style="margin-top:-6px">정규수업 학습은 루체테어학원 실시간 학습앱에서 확인해 주세요.</p>
+        <div id="testList"></div></div>
+    </section>
+
+    <section id="tab-notice" class="hidden">
+      <div class="card"><h3>공지사항</h3><div id="noticeList"></div></div>
+    </section>
+  </main>
+  <nav>
+    <button data-tab="att" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>출결</button>
+    <button data-tab="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg>보강</button>
+    <button data-tab="test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2zM4 19a2 2 0 0 1 2-2h12"/></svg>단어시험</button>
+    <button data-tab="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>공지</button>
+  </nav>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+const VAPID_PUBLIC_KEY = 'BFcxpXQHjnKCth-H8sFZ-KxJKZqgv0EWj8IpNwAXmH6CwCpOe0OkCvSrP9sBCuxrFtDBtPmQeXsRSNVpSNIB5ko';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }, del: k => { try { localStorage.removeItem(k); } catch {} } };
+const DAY = ['일','월','화','수','목','금','토'];
+const hm = d => d ? new Date(d).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+const dateK = ymd => { const d = new Date(ymd + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()} (${DAY[d.getDay()]})`; };
+const dtK = iso => iso ? new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+const kstToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2400); }
+
+let token = store.get('lucete_parent_token');
+let D = null, kid = null, month = kstToday().slice(0, 7);
+
+// 홈 화면 이름을 "루체테어학원 OO캠퍼스"로 (안드로이드: 매니페스트, 아이폰: apple-mobile-web-app-title)
+function setAppName(name) {
+  const n = name || '루체테어학원';
+  document.title = n; $('appleTitle').setAttribute('content', n);
+  const base = new URL('./', location.href).href;
+  const manifest = { name: n, short_name: n, start_url: base + 'parent.html', scope: base, display: 'standalone',
+    background_color: '#1B2340', theme_color: '#1B2340',
+    icons: [{ src: base + 'assets/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: base + 'assets/icon-512.png', sizes: '512x512', type: 'image/png' }] };
+  $('manifestLink').href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }));
+}
+setAppName(store.get('lucete_parent_academy'));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ---------- 로그인 ----------
+$('lPw').addEventListener('keydown', e => { if (e.key === 'Enter') $('lBtn').click(); });
+$('lBtn').onclick = async () => {
+  const id = $('lId').value.trim(), pw = $('lPw').value.trim();
+  if (!id || !/^\d{4}$/.test(pw)) { $('lErr').innerHTML = '<div class="err">아이디와 전화번호 뒷 4자리를 입력해 주세요.</div>'; return; }
+  $('lBtn').disabled = true; $('lErr').innerHTML = '';
+  try {
+    const { data, error } = await sb.rpc('parent_login', { p_login_id: id, p_last4: pw });
+    if (error) throw error;
+    const r = (data || [])[0] || {};
+    if (!r.r_ok) {
+      const m = r.r_error === 'locked' ? '여러 번 틀려서 잠시 잠겼어요. 15분 뒤에 다시 시도해 주세요.' : '아이디 또는 전화번호 뒷 4자리가 맞지 않아요.';
+      $('lErr').innerHTML = `<div class="err">${m}</div>`; return;
+    }
+    token = r.r_token; store.set('lucete_parent_token', token); store.set('lucete_parent_academy', r.r_academy_name || '');
+    setAppName(r.r_academy_name);
+    $('lPw').value = '';
+    await load();
+  } catch (e) { $('lErr').innerHTML = '<div class="err">연결이 원활하지 않아요. 잠시 후 다시 시도해 주세요.</div>'; }
+  finally { $('lBtn').disabled = false; }
+};
+async function logout() {
+  try { await sb.rpc('parent_logout', { p_token: token }); } catch {}
+  token = null; store.del('lucete_parent_token'); D = null;
+  show('loginView');
+}
+function show(v) { ['loginView','mainView'].forEach(x => $(x).classList.toggle('hidden', x !== v)); }
+
+// ---------- 데이터 ----------
+async function load() {
+  if (!token) return show('loginView');
+  const { data, error } = await sb.rpc('parent_overview', { p_token: token, p_month: month + '-01' });
+  if (error) {
+    if (/invalid session/i.test(error.message)) { store.del('lucete_parent_token'); token = null; return show('loginView'); }
+    toast('불러오지 못했어요. 잠시 후 다시 시도해 주세요.'); return;
+  }
+  D = data;
+  if (D.academy) { store.set('lucete_parent_academy', D.academy); setAppName(D.academy); }
+  if (!kid || !D.students.some(s => s.id === kid)) kid = (D.students[0] || {}).id || null;
+  show('mainView'); render(); renderPushBox();
+}
+function moveMonth(n) {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  load();
+}
+document.querySelectorAll('nav [data-tab]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav [data-tab]').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('main section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + b.dataset.tab));
+  window.scrollTo(0, 0);
+});
+function pickKid(id) { kid = id; render(); }
+
+function render() {
+  $('hAcad').textContent = D.academy || '루체테어학원';
+  $('kids').innerHTML = D.students.length > 1 ? D.students.map(s => `<button class="${s.id === kid ? 'on' : ''}" onclick="pickKid('${s.id}')">${esc(s.name)}</button>`).join('')
+    : D.students.map(s => `<span style="color:#DCE3FF;font-size:14px">${esc(s.name)} · ${esc(s.class || '')}</span>`).join('');
+  if (!D.students.length) {
+    $('attList').innerHTML = '<div class="empty">연결된 학생이 없어요. 학원에 문의해 주세요.</div>'; return;
+  }
+  const [y, m] = month.split('-').map(Number);
+  $('monLabel').textContent = `${y}년 ${m}월`;
+
+  // 출결: 같은 날 여러 반이면 하루로 묶어서 보여 줌
+  const att = D.attendance.filter(a => a.student_id === kid);
+  const days = {};
+  att.forEach(a => {
+    const d = (days[a.date] ||= { present: false, absent: [], ins: [], outs: [], reasons: [] });
+    if (a.status === 'present') { d.present = true; if (a.in) d.ins.push(a.in); if (a.out) d.outs.push(a.out); }
+    else { d.absent.push(a.class || '수업'); if (a.reason) d.reasons.push(a.reason); }
+  });
+  const keys = Object.keys(days).sort().reverse();
+  const nPresent = keys.filter(k => days[k].present).length, nAbsent = keys.filter(k => !days[k].present && days[k].absent.length).length;
+  const mk = D.makeups.filter(x => x.student_id === kid && !x.done).length;
+  $('attSum').innerHTML = `<div><span class="muted">출석</span><b style="color:var(--ok)">${nPresent}</b></div>
+    <div><span class="muted">결석</span><b style="color:var(--bad)">${nAbsent}</b></div>
+    <div><span class="muted">보강 대기</span><b>${mk}</b></div>`;
+  $('attList').innerHTML = keys.length ? keys.map(k => {
+    const d = days[k];
+    const first = d.ins.sort()[0], last = d.outs.sort().slice(-1)[0];
+    const right = d.present
+      ? `<span class="tag ok">등원 ${hm(first)}</span> ${last ? `<span class="tag gray">하원 ${hm(last)}</span>` : ''}`
+      : `<span class="tag bad">결석</span>`;
+    const sub = d.present ? (d.absent.length ? `<div class="muted">${esc(d.absent.join(', '))} 결석</div>` : '') : `<div class="muted">${esc(d.absent.join(', '))}${d.reasons.length ? ' · ' + esc(d.reasons.join(', ')) : ''}</div>`;
+    return `<div class="item"><div><div class="d">${dateK(k)}</div>${sub}</div><div style="text-align:right">${right}</div></div>`;
+  }).join('') : '<div class="empty">이 달의 출결 기록이 없어요.</div>';
+
+  // 보강
+  const mks = D.makeups.filter(x => x.student_id === kid);
+  $('mkList').innerHTML = mks.length ? mks.map(x => `<div class="item"><div><div class="d">${esc(x.class || '보강')}</div>
+      <div class="muted">${dateK(x.missed_on)} 결석분</div></div>
+      <div style="text-align:right">${x.done ? '<span class="tag ok">보강 완료</span>' : x.scheduled_at ? `<span class="tag gray">${dtK(x.scheduled_at)}</span>` : '<span class="tag bad">일정 조율 중</span>'}</div></div>`).join('')
+    : '<div class="empty">보강 일정이 없어요.</div>';
+
+  // 단어시험 (외부교재)
+  const ts = D.tests.filter(x => x.student_id === kid);
+  $('testList').innerHTML = ts.length ? ts.map(x => { const p = x.total ? Math.round(x.score / x.total * 100) : 0;
+      return `<div class="item"><div><div class="d">${esc(x.title)}</div><div class="muted">${dtK(x.at)}</div></div>
+      <div style="text-align:right"><div class="score" style="color:${p >= 80 ? 'var(--ok)' : p >= 60 ? 'var(--text)' : 'var(--bad)'}">${p}점</div><div class="muted">${x.score}/${x.total}</div></div></div>`; }).join('')
+    : '<div class="empty">아직 단어시험 기록이 없어요.</div>';
+
+  // 공지
+  $('noticeList').innerHTML = D.notices.length ? D.notices.map(n => `<div class="notice"><div class="t">${esc(n.title)}</div>
+      <div class="muted">${dtK(n.at)}</div><div class="b">${esc(n.body)}</div></div>`).join('')
+    : '<div class="empty">공지사항이 없어요.</div>';
+}
+
+// ---------- 푸시 알림 ----------
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const pushSupported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function renderPushBox() {
+  let html = '';
+  if (isIOS && !isStandalone) {
+    html = `<div class="alert-box"><b>알림을 받으려면 홈 화면에 추가해 주세요</b>
+      <span class="muted">Safari 아래쪽 공유 버튼 <b style="display:inline">⬆︎</b> › <b style="display:inline">홈 화면에 추가</b>를 누른 뒤, 홈 화면의 아이콘으로 다시 열어 주세요.</span></div>`;
+  } else if (!pushSupported) {
+    html = `<div class="alert-box"><b>이 브라우저는 알림을 지원하지 않아요</b><span class="muted">Chrome(안드로이드) 또는 홈 화면에 추가한 Safari(아이폰)에서 열어 주세요.</span></div>`;
+  } else if (Notification.permission === 'denied') {
+    html = `<div class="alert-box"><b>알림이 꺼져 있어요</b><span class="muted">휴대폰 설정에서 이 앱(또는 브라우저)의 알림을 허용해 주세요.</span></div>`;
+  } else {
+    const reg = await navigator.serviceWorker.ready.catch(() => null);
+    const sub = reg && await reg.pushManager.getSubscription();
+    if (!sub || Notification.permission !== 'granted') {
+      html = `<div class="alert-box"><b>등원·하원·결석 알림 받기</b><span class="muted">버튼을 누르고 "허용"을 선택해 주세요.</span>
+        <button class="primary" onclick="enablePush()">알림 받기</button></div>`;
+    } else {
+      saveSub(sub);   // 로그인할 때마다 구독 정보를 최신으로
+    }
+  }
+  $('pushBox').innerHTML = html;
+}
+function b64ToUint8(b64) {
+  const pad = '='.repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+}
+async function saveSub(sub) {
+  const j = sub.toJSON();
+  const { error } = await sb.rpc('parent_save_push', { p_token: token, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+  return !error;
+}
+async function enablePush() {
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('알림이 허용되지 않았어요'); return renderPushBox(); }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(VAPID_PUBLIC_KEY) });
+    if (await saveSub(sub)) toast('알림을 받을 수 있어요'); else toast('알림 등록에 실패했어요. 다시 시도해 주세요.');
+  } catch (e) { toast('알림을 켜지 못했어요: ' + e.message); }
+  renderPushBox();
+}
+navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'refresh') load(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && token) load(); });
+
+load();
+</script>
+</body>
+</html>

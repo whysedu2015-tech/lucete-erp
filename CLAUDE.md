@@ -15,7 +15,10 @@
 - 앱을 고쳐 올린 뒤에는 브라우저가 옛 버전을 보여줄 수 있으니 Ctrl + Shift + R 새로고침을 안내한다.
 
 ## 구조
-- `index.html` 관리 페이지(원장·선생님), `kiosk.html` 출석 태블릿, `config.js` Supabase 공개 키
+- `index.html` 관리 페이지(원장·선생님), `kiosk.html` 출석 태블릿, `parent.html` 학부모 앱(웹앱 푸시), `sw.js` 푸시용 서비스 워커, `config.js` Supabase 공개 키
+- `sql/` 실행한 SQL 기록, `supabase/functions/` Edge Function 코드 (create-teacher, send-push)
+- 학부모 알림은 카카오 대신 웹앱 푸시만 사용 (학부모 로그인: 학생 아이디 + 학부모 전화번호 뒷 4자리)
+- 비밀 키(VAPID 개인 키, WEBHOOK_SECRET)는 저장소에 올리지 않는다
 - 학생·반 명단의 원본은 이 앱이다. 단어테스트 앱은 같은 표를 가져다 쓴다.
 - 기존 voca-test 표는 지우거나 바꾸지 않고, 칸·표 추가만 한다.
 - 색: 남색 #1B2340, 루체테 빨강 #D7141C
