@@ -141,6 +141,11 @@
   details.grp > summary::before{content:'▸';color:var(--sub);width:12px}
   details.grp[open] > summary::before{content:'▾'}
   details.grp table{border-top:1px solid #ECEDF1}
+  table.pf{width:auto} table.pf td,table.pf th{padding:6px 8px;text-align:center} table.pf td:first-child,table.pf th:first-child{text-align:left}
+  input.cell{width:120px;min-height:38px;padding:6px 8px;text-align:center;border-radius:8px}
+  input.cell.bad{color:#B42318;background:#FDECEA;border-color:#F3B8B2;font-weight:700}
+  input.cell.rp{color:#B54708;background:#FFF4E5;border-color:#F6C98B;font-weight:700}
+  input.cell.abs{color:#6B7080;background:#EEF0F4}
   .dayhead{display:flex;align-items:baseline;gap:10px;margin:18px 2px 8px;font-size:16px;font-weight:800;color:var(--navy,#1B2340)}
   .dayhead:first-child{margin-top:0} .dayhead .muted{font-weight:500;font-size:13px}
   details.grp > summary .grow{flex:1}
@@ -152,6 +157,7 @@
   #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
   #modal{position:fixed;inset:0;background:rgba(27,35,64,.45);display:flex;align-items:center;justify-content:center;z-index:40;padding:16px}
   #modal .box{background:#fff;border-radius:16px;padding:22px;width:100%;max-width:520px;max-height:90vh;overflow:auto}
+  #modal .box.wide{max-width:980px;width:96vw}
   #modal h3{margin:0 0 12px}
   #mBtns{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
 
@@ -247,6 +253,7 @@
     <button data-tab="monthly">월간 출석부</button>
     <button data-tab="makeup">보강</button>
     <button data-tab="counsel">상담</button>
+    <button data-tab="perf">수행 기록</button>
     <button data-tab="tuition" class="money-only">수강료</button>
     <button data-tab="notice">공지</button>
     <button data-tab="people">학생·반</button>
@@ -324,6 +331,14 @@
           <button class="small" onclick="foldTuition(true)">모두 펼치기</button><button class="small" onclick="foldTuition(false)">모두 접기</button></div>
         <p class="muted" style="margin-top:0">금액은 학생의 월 원비로 자동으로 들어가요. 이번 달만 다르면 칸의 금액을 고치면 그 달에만 적용돼요.</p>
         <div class="scroll" id="tuitionList"></div></div>
+    </section>
+
+    <!-- 수행 기록 -->
+    <section id="tab-perf" class="hidden">
+      <div class="page-head"><h2>수행 기록</h2>
+        <div class="row"><input type="month" id="pfMonth"><select id="pfClass" style="min-width:200px"></select><button id="pfTplBtn" class="dark hidden" onclick="openTemplates()">기본틀 관리</button></div></div>
+      <p class="muted" style="margin-top:-6px">칸에는 엑셀처럼 적어요: <b>80/85/95</b> (1차/재시/재재시), <b>14/16/쓰기완료</b>, <b>O</b>, <b>X</b>, <b>결석</b>. 통과 점수보다 낮으면 빨간색, 재시로 통과하면 주황색이에요.</p>
+      <div id="pfBody"></div>
     </section>
 
     <!-- 공지 -->
@@ -505,6 +520,7 @@ function errText(e) {
 }
 function modal(title, bodyHTML, buttons) {
   return new Promise(resolve => {
+    document.querySelector('#modal .box').classList.remove('wide');
     $('mTitle').textContent = title;
     $('mBody').innerHTML = bodyHTML;
     $('mBtns').innerHTML = '';
@@ -625,6 +641,8 @@ async function loadBase() {
   S.classes = r[0].data || []; S.students = r[1].data || []; S.sc = r[2].data || []; S.teachers = r[3].data || [];
   settings = r[4].data || { close_time: '22:00:00' };
   S.fees = Object.fromEntries((r[5].data || []).map(f => [f.student_id, f]));
+  const pt = await sb.from('perf_templates').select('*').order('sort').order('name');
+  if (!pt.error) PF.tpls = pt.data || [];
   const pend = S.teachers.filter(t => t.status === 'pending').length;
   $('tabSettings').textContent = isOwner() && pend ? `설정 (${pend})` : '설정';
 }
@@ -642,7 +660,7 @@ function openTab(tab) {
   currentTab = tab;
   document.querySelectorAll('nav [data-tab]').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + tab));
-  ({ today: loadToday, notice: loadNotices, monthly: initMonthly, makeup: loadMakeup, counsel: initCounsel, tuition: initTuition, people: renderPeople, settings: loadSettings })[tab]();
+  ({ today: loadToday, notice: loadNotices, monthly: initMonthly, makeup: loadMakeup, counsel: initCounsel, perf: initPerf, tuition: initTuition, people: renderPeople, settings: loadSettings })[tab]();
 }
 
 // ============================================================
@@ -891,6 +909,7 @@ function initCounsel() {
 $('cClass').onchange = () => fillCounselStudents('cStudent', $('cClass').value, $('cClass').value ? '학생을 고르세요' : '먼저 반을 고르세요');
 $('cFClass').onchange = () => { fillCounselStudents('cFilter', $('cFClass').value, $('cFClass').value ? '이 반 학생 전체' : '최근 기록 전체'); $('cFilter').value = ''; loadNotes(); };
 $('cFilter').onchange = () => loadNotes();
+$('pfMonth').onchange = () => loadPerf(); $('pfClass').onchange = () => loadPerf();
 async function loadNotes() {
   let q = sb.from('counseling_notes').select('*').order('noted_on', { ascending: false }).order('created_at', { ascending: false }).limit(100);
   if ($('cFilter').value) q = q.eq('student_id', $('cFilter').value);
@@ -919,6 +938,227 @@ async function deleteNote(id) {
   const { error } = await sb.from('counseling_notes').delete().eq('id', id);
   if (error) return toast(errText(error));
   loadNotes();
+}
+
+// ============================================================
+// 수행 기록 (레벨별 기본틀 + 반·월별 수행 표)
+// ============================================================
+const PF = { items: [], sessions: [], recs: {}, tpls: [], titems: [] };
+const KIND_NAME = { score: '점수', check: 'O·X' };
+const passText = it => it.pass_score == null || it.pass_score === '' ? '' : it.pass_of ? `통과 ${+it.pass_score}/${+it.pass_of}` : `통과 ${+it.pass_score}점`;
+const pfMonth = () => $('pfMonth').value + '-01';
+const prevMonth = m => { const [y, mm] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mm - 2, 1)); return d.toISOString().slice(0, 10); };
+function templateFor(c) {
+  if (!c) return null;
+  if (c.perf_template_id) return PF.tpls.find(t => t.id === c.perf_template_id) || null;
+  const n = c.name.toLowerCase().replace(/\s+/g, '');
+  return PF.tpls.filter(t => t.match && n.startsWith(t.match.toLowerCase().replace(/\s+/g, ''))).sort((a, b) => b.match.length - a.match.length)[0] || null;
+}
+// 칸 값 판정: '80/85/95' → 1차 80, 재시 85, 재재시 95
+function evalCell(it, v) {
+  v = String(v || '').trim(); if (!v) return '';
+  if (/결석/.test(v)) return 'abs';
+  if (it.kind === 'check') return /^(x|미완|미제출|안함)$/i.test(v) ? 'bad' : 'ok';
+  const nums = v.split('/').map(t => parseFloat(t)).filter(n => isFinite(n));
+  if (!nums.length || it.pass_score == null || it.pass_score === '') return '';
+  const p = +it.pass_score;
+  if (nums[0] >= p) return 'ok';
+  return nums.slice(1).some(n => n >= p) ? 'rp' : 'bad';
+}
+async function initPerf() {
+  if (!$('pfMonth').value) $('pfMonth').value = kstDate().slice(0, 7);
+  const keep = $('pfClass').value;
+  const r = await Promise.all([sb.from('perf_templates').select('*').order('sort').order('name'), sb.from('perf_template_items').select('*').order('sort')]);
+  if (r[0].error) return $('pfBody').innerHTML = `<p class="msg err">${esc(/relation|does not exist|schema cache/i.test(r[0].error.message) ? '수행 기록 기능이 아직 서버에 설치되지 않았어요 (09 SQL 실행 필요)' : errText(r[0].error))}</p>`;
+  PF.tpls = r[0].data || []; PF.titems = r[1].data || [];
+  const reg = byDays(S.classes.filter(c => c.kind !== 'special').map(c => ({ id: c.id, title: c.name })));
+  const sp = S.classes.filter(c => c.kind === 'special');
+  $('pfClass').innerHTML = '<option value="">반을 고르세요</option>' + reg.map(d => `<optgroup label="${esc(d.title)}">${d.groups.map(g => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}</optgroup>`).join('')
+    + (sp.length ? `<optgroup label="특강">${sp.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</optgroup>` : '');
+  if (S.classes.some(c => c.id === keep)) $('pfClass').value = keep;
+  $('pfTplBtn').classList.toggle('hidden', !isOwner());
+  loadPerf();
+}
+async function loadPerf() {
+  const cid = $('pfClass').value;
+  if (!cid) { $('pfBody').innerHTML = '<div class="card"><p class="muted" style="margin:0">위에서 반을 고르면 그 반의 수행 표가 나와요.</p></div>'; return; }
+  const { data: items, error } = await sb.from('perf_items').select('*').eq('class_id', cid).eq('month', pfMonth()).order('sort').order('created_at');
+  if (error) return toast(errText(error));
+  PF.items = items || [];
+  const ids = PF.items.map(i => i.id);
+  PF.sessions = []; PF.recs = {};
+  if (ids.length) {
+    const { data: ss } = await sb.from('perf_sessions').select('*').in('item_id', ids).order('sort');
+    PF.sessions = ss || [];
+    const sids = PF.sessions.map(s => s.id);
+    if (sids.length) {
+      const { data: rr } = await sb.from('perf_records').select('*').in('session_id', sids);
+      (rr || []).forEach(r => PF.recs[r.session_id + '|' + r.student_id] = r);
+    }
+  }
+  renderPerf();
+}
+function renderPerf() {
+  const cid = $('pfClass').value, c = cls(cid), tpl = templateFor(c);
+  const kids = studentsOfClass(cid);
+  if (!PF.items.length) {
+    $('pfBody').innerHTML = `<div class="card"><h3 style="margin-top:0">${esc(c.name)} · ${+$('pfMonth').value.slice(5)}월 수행 항목이 아직 없어요</h3>
+      <div class="row">${tpl ? `<button class="primary" onclick="importTemplate()">기본틀 '${esc(tpl.name)}'에서 가져오기</button>` : `<span class="muted">이 반에 맞는 기본틀이 없어요.${isOwner() ? ' [기본틀 관리]에서 만들어 주세요.' : ''}</span>`}
+      <button onclick="copyPrevMonth()">지난달 항목 복사</button><button onclick="editPerfItem()">+ 항목 직접 추가</button></div></div>`;
+    return;
+  }
+  $('pfBody').innerHTML = PF.items.map(it => {
+    const ss = PF.sessions.filter(s => s.item_id === it.id);
+    return `<div class="card pf-item">
+      <div class="row" style="margin-bottom:10px"><h3 style="margin:0">${esc(it.name)}</h3>
+        <span class="tag">${KIND_NAME[it.kind]}</span>${passText(it) ? `<span class="tag">${passText(it)}</span>` : ''}${it.retest ? '<span class="tag bad">재시 대상</span>' : ''}
+        <span class="grow"></span><button class="small" onclick="editSession(null,'${it.id}')">+ 회차</button><button class="small" onclick="editPerfItem('${it.id}')">항목 수정</button></div>
+      ${ss.length ? `<div class="scroll"><table class="pf"><thead><tr><th style="min-width:110px">학생</th>${ss.map(s => `<th><a href="#" onclick="editSession('${s.id}');return false">${esc(s.label)}</a>${s.held_on ? `<div class="muted" style="font-weight:400">${md(s.held_on)}</div>` : ''}</th>`).join('')}</tr></thead>
+      <tbody>${kids.map(k => `<tr><td><b>${esc(k.name)}</b></td>${ss.map(s => { const r = PF.recs[s.id + '|' + k.id] || {}; const st = evalCell(it, r.value);
+        return `<td><input class="cell ${st}" value="${esc(r.value)}" onchange="saveRec('${s.id}','${k.id}',this)"></td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${ss.length + 1}" class="muted">이 반에 학생이 없어요.</td></tr>`}</tbody></table></div>`
+      : '<p class="muted" style="margin:0">[+ 회차]를 눌러 unit 5, week1처럼 회차를 추가해 주세요.</p>'}</div>`;
+  }).join('') + `<div class="row"><button onclick="editPerfItem()">+ 항목 추가</button></div>`;
+}
+async function saveRec(sid, kid, el) {
+  const it = PF.items.find(i => i.id === (PF.sessions.find(s => s.id === sid) || {}).item_id) || {};
+  const value = el.value.trim() || null;
+  const row = { academy_id: academy.id, session_id: sid, student_id: kid, value, updated_by: me.id, updated_at: new Date().toISOString() };
+  const { data, error } = await sb.from('perf_records').upsert(row, { onConflict: 'session_id,student_id' }).select().single();
+  if (error) return toast(errText(error));
+  PF.recs[sid + '|' + kid] = data;
+  el.className = 'cell ' + evalCell(it, value);
+}
+async function importTemplate() {
+  const c = cls($('pfClass').value), tpl = templateFor(c); if (!tpl) return;
+  const tis = PF.titems.filter(t => t.template_id === tpl.id);
+  if (!tis.length) return toast(`기본틀 '${tpl.name}'에 항목이 없어요`);
+  busy(true);
+  try {
+    for (const t of tis) {
+      const { data: it, error } = await sb.from('perf_items').insert({ academy_id: academy.id, class_id: c.id, month: pfMonth(), name: t.name, kind: t.kind, pass_score: t.pass_score, pass_of: t.pass_of, retest: t.retest, sort: t.sort }).select().single();
+      if (error) throw error;
+      const labels = (t.sessions || '').split(',').map(x => x.trim()).filter(Boolean);
+      if (labels.length) { const r = await sb.from('perf_sessions').insert(labels.map((label, i) => ({ academy_id: academy.id, item_id: it.id, label, sort: i }))); if (r.error) throw r.error; }
+    }
+    toast('기본틀에서 가져왔어요');
+  } catch (e) { toast(errText(e)); }
+  busy(false); loadPerf();
+}
+async function copyPrevMonth() {
+  const cid = $('pfClass').value, pm = prevMonth($('pfMonth').value);
+  const { data: items, error } = await sb.from('perf_items').select('*').eq('class_id', cid).eq('month', pm).order('sort');
+  if (error) return toast(errText(error));
+  if (!items || !items.length) return toast('지난달 항목이 없어요');
+  busy(true);
+  try {
+    const { data: ss } = await sb.from('perf_sessions').select('*').in('item_id', items.map(i => i.id)).order('sort');
+    for (const o of items) {
+      const { data: it, error: e1 } = await sb.from('perf_items').insert({ academy_id: academy.id, class_id: cid, month: pfMonth(), name: o.name, kind: o.kind, pass_score: o.pass_score, pass_of: o.pass_of, retest: o.retest, sort: o.sort }).select().single();
+      if (e1) throw e1;
+      const mine = (ss || []).filter(s => s.item_id === o.id);
+      if (mine.length) { const r = await sb.from('perf_sessions').insert(mine.map(s => ({ academy_id: academy.id, item_id: it.id, label: s.label, sort: s.sort }))); if (r.error) throw r.error; }
+    }
+    toast('지난달 항목을 복사했어요 (기록은 비어 있어요)');
+  } catch (e) { toast(errText(e)); }
+  busy(false); loadPerf();
+}
+const itemForm = (it = {}) => `
+  <label style="margin-top:0">항목 이름</label><input id="iName" class="full" value="${esc(it.name)}" placeholder="예: 단어시험, Dictation, Homework">
+  <div class="grid-form">
+    <div><label>종류</label><select id="iKind"><option value="score">점수</option><option value="check" ${it.kind === 'check' ? 'selected' : ''}>O·X 체크</option></select></div>
+    <div><label>통과 점수</label><input id="iPass" inputmode="decimal" value="${it.pass_score ?? ''}" placeholder="예: 90 (24개 중 17개면 17)"></div>
+    <div><label>몇 개 중 (선택)</label><input id="iOf" inputmode="numeric" value="${it.pass_of ?? ''}" placeholder="예: 24"></div>
+  </div>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-top:14px"><input type="checkbox" id="iRetest" style="width:20px;height:20px;min-height:auto" ${it.retest ? 'checked' : ''}> 재시 대상 시험 (단어·패턴·해석·영작)</label>`;
+const readItem = () => ({ name: $('iName').value.trim(), kind: $('iKind').value, pass_score: $('iPass').value.trim() === '' ? null : +$('iPass').value, pass_of: $('iOf').value.trim() === '' ? null : +$('iOf').value, retest: $('iRetest').checked });
+async function editPerfItem(id) {
+  const it = id ? PF.items.find(i => i.id === id) : {};
+  const btns = [{ text: '취소', value: null }];
+  if (id) btns.push({ text: '항목 삭제', cls: 'danger', value: 'del' });
+  btns.push({ text: '저장', cls: 'primary', value: () => readItem() });
+  const v = await modal(id ? `${it.name} 수정` : '수행 항목 추가', itemForm(it) + (id ? '' : '<p class="muted">추가한 뒤 [+ 회차]로 회차를 넣어 주세요.</p>'), btns);
+  if (!v) return;
+  if (v === 'del') {
+    if (!await confirmBox('항목 삭제', `<b>${esc(it.name)}</b> 항목과 이 달 기록을 모두 지울까요?`, '삭제')) return;
+    const { error } = await sb.from('perf_items').delete().eq('id', id); if (error) return toast(errText(error));
+    return loadPerf();
+  }
+  if (!v.name) return toast('항목 이름을 입력해 주세요');
+  const r = id ? await sb.from('perf_items').update(v).eq('id', id)
+    : await sb.from('perf_items').insert({ ...v, academy_id: academy.id, class_id: $('pfClass').value, month: pfMonth(), sort: PF.items.length });
+  if (r.error) return toast(errText(r.error));
+  toast('저장했어요'); loadPerf();
+}
+async function editSession(sid, itemId) {
+  const s = sid ? PF.sessions.find(x => x.id === sid) : null;
+  const n = PF.sessions.filter(x => x.item_id === (s ? s.item_id : itemId)).length;
+  const btns = [{ text: '취소', value: null }];
+  if (s) btns.push({ text: '회차 삭제', cls: 'danger', value: 'del' });
+  btns.push({ text: '저장', cls: 'primary', value: () => ({ label: $('sLabel').value.trim(), held_on: $('sDate').value || null }) });
+  const v = await modal(s ? '회차 수정' : '회차 추가', `<label style="margin-top:0">회차 이름</label><input id="sLabel" class="full" value="${esc(s ? s.label : '')}" placeholder="예: unit ${n + 1}, week${n + 1}, 35회">
+    <label>날짜 (선택)</label><input id="sDate" type="date" class="full" value="${s && s.held_on ? s.held_on : ''}">`, btns);
+  if (!v) return;
+  if (v === 'del') {
+    if (!await confirmBox('회차 삭제', `<b>${esc(s.label)}</b> 회차와 이 회차 기록을 지울까요?`, '삭제')) return;
+    const { error } = await sb.from('perf_sessions').delete().eq('id', sid); if (error) return toast(errText(error));
+    return loadPerf();
+  }
+  if (!v.label) return toast('회차 이름을 입력해 주세요');
+  const r = s ? await sb.from('perf_sessions').update(v).eq('id', sid)
+    : await sb.from('perf_sessions').insert({ ...v, academy_id: academy.id, item_id: itemId, sort: n });
+  if (r.error) return toast(errText(r.error));
+  loadPerf();
+}
+// ---------- 기본틀 관리 (원장) ----------
+async function openTemplates() {
+  const list = PF.tpls.map(t => `<div class="side-item"><span><b>${esc(t.name)}</b> <span class="muted">${t.match ? `'${esc(t.match)}'로 시작하는 반` : '자동 연결 없음'} · 항목 ${PF.titems.filter(i => i.template_id === t.id).length}개</span></span>
+    <button class="small" onclick="document.getElementById('modal').classList.add('hidden');editTemplate('${t.id}')">수정</button></div>`).join('') || '<p class="muted">아직 기본틀이 없어요.</p>';
+  const go = await modal('레벨별 기본틀', `<p class="muted" style="margin-top:0">기본틀은 반 이름 앞부분으로 자동 연결돼요. 예: 'BUD'는 BUD A1, BUD A2 반에 연결돼요. 반마다 따로 고르려면 반 수정에서 바꿀 수 있어요.</p>${list}`,
+    [{ text: '닫기', value: false }, { text: '+ 기본틀 만들기', cls: 'primary', value: true }]);
+  if (go) editTemplate(null);
+}
+const tRow = (t = {}) => `<tr>
+  <td><input class="tName" value="${esc(t.name)}" placeholder="단어시험" style="width:130px"></td>
+  <td><select class="tKind"><option value="score">점수</option><option value="check" ${t.kind === 'check' ? 'selected' : ''}>O·X</option></select></td>
+  <td><input class="tPass" value="${t.pass_score ?? ''}" placeholder="90" style="width:64px"></td>
+  <td><input class="tOf" value="${t.pass_of ?? ''}" placeholder="" style="width:56px"></td>
+  <td style="text-align:center"><input type="checkbox" class="tRe" style="width:20px;height:20px;min-height:auto" ${t.retest ? 'checked' : ''}></td>
+  <td><input class="tSes" value="${esc(t.sessions)}" placeholder="week1,week2,week3,week4" style="width:190px"></td>
+  <td><button class="small danger" onclick="this.closest('tr').remove()">빼기</button></td></tr>`;
+async function editTemplate(id) {
+  const t = id ? PF.tpls.find(x => x.id === id) : {};
+  const items = id ? PF.titems.filter(i => i.template_id === id) : [];
+  const btns = [{ text: '취소', value: null }];
+  if (id) btns.push({ text: '기본틀 삭제', cls: 'danger', value: 'del' });
+  btns.push({ text: '저장', cls: 'primary', value: () => ({ name: $('tpName').value.trim(), match: $('tpMatch').value.trim() || null,
+    rows: [...document.querySelectorAll('#tpRows tr')].map(tr => ({ name: tr.querySelector('.tName').value.trim(), kind: tr.querySelector('.tKind').value,
+      pass_score: tr.querySelector('.tPass').value.trim() === '' ? null : +tr.querySelector('.tPass').value, pass_of: tr.querySelector('.tOf').value.trim() === '' ? null : +tr.querySelector('.tOf').value,
+      retest: tr.querySelector('.tRe').checked, sessions: tr.querySelector('.tSes').value.trim() || null })).filter(r => r.name) }) });
+  const pv = modal(id ? `기본틀 '${t.name}' 수정` : '기본틀 만들기', `
+    <div class="grid-form"><div><label style="margin-top:0">기본틀 이름</label><input id="tpName" value="${esc(t.name)}" placeholder="예: BUD"></div>
+    <div><label style="margin-top:0">자동 연결할 반 이름 앞부분</label><input id="tpMatch" value="${esc(t.match)}" placeholder="예: BUD"></div></div>
+    <label>수행 항목</label>
+    <div class="scroll"><table><thead><tr><th>항목</th><th>종류</th><th>통과</th><th>몇 개 중</th><th>재시</th><th>기본 회차 (쉼표로)</th><th></th></tr></thead><tbody id="tpRows">${(items.length ? items : [{}, {}, {}]).map(tRow).join('')}</tbody></table></div>
+    <button class="small" style="margin-top:8px" onclick="document.getElementById('tpRows').insertAdjacentHTML('beforeend', tRow())">+ 항목 줄 추가</button>
+    <p class="muted">예: 단어시험 · 점수 · 통과 17 · 24개 중 · 재시 ✓ · 기본 회차 unit 5,unit 6,unit 7,unit 8</p>`, btns);
+  document.querySelector('#modal .box').classList.add('wide');
+  const v = await pv;
+  if (!v) return;
+  try {
+    if (v === 'del') {
+      if (!await confirmBox('기본틀 삭제', `기본틀 <b>${esc(t.name)}</b>을 지울까요? 이미 반에 가져온 수행 항목과 기록은 그대로 남아요.`, '삭제')) return;
+      const { error } = await sb.from('perf_templates').delete().eq('id', id); if (error) throw error;
+    } else {
+      if (!v.name) return toast('기본틀 이름을 입력해 주세요');
+      let tid = id;
+      if (id) { const { error } = await sb.from('perf_templates').update({ name: v.name, match: v.match }).eq('id', id); if (error) throw error; }
+      else { const { data, error } = await sb.from('perf_templates').insert({ academy_id: academy.id, name: v.name, match: v.match, sort: PF.tpls.length }).select().single(); if (error) throw error; tid = data.id; }
+      const d = await sb.from('perf_template_items').delete().eq('template_id', tid); if (d.error) throw d.error;
+      if (v.rows.length) { const r = await sb.from('perf_template_items').insert(v.rows.map((x, i) => ({ ...x, template_id: tid, academy_id: academy.id, sort: i }))); if (r.error) throw r.error; }
+      toast('기본틀을 저장했어요');
+    }
+  } catch (e) { toast(errText(e)); }
+  await initPerf();
 }
 
 // ============================================================
@@ -1053,12 +1293,14 @@ async function editClass(id) {
     <label style="margin-top:0">반 이름</label><input id="eName" class="full" value="${esc(c.name)}">
     <label>종류</label><select id="eKind" class="full"><option value="regular">정규</option><option value="special" ${c.kind === 'special' ? 'selected' : ''}>특강</option></select>
     <label>담당 선생님</label><select id="eTeacher" class="full">${teacherOpts(c.teacher_id)}</select>
+    ${PF.tpls.length ? `<label>수행 기록 기본틀</label><select id="eTpl" class="full"><option value="">자동 (반 이름으로)</option>${PF.tpls.map(t => `<option value="${t.id}" ${t.id === c.perf_template_id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : ''}
     <label>수업 요일</label><div class="days">${dayBoxes(c.weekdays || [], 'eD')}</div>
     <div class="row" style="margin-top:4px"><div class="grow"><label>특강 시작일</label><input id="eStart" type="date" class="full" value="${c.starts_on || ''}"></div>
     <div class="grow"><label>특강 종료일</label><input id="eEnd" type="date" class="full" value="${c.ends_on || ''}"></div></div>
     <p class="muted">기간은 특강일 때만 쓰여요.</p>`,
     [{ text: '취소', value: false }, { text: '저장', cls: 'primary', value: () => ({ name: $('eName').value.trim(), kind: $('eKind').value, teacher_id: $('eTeacher').value || null, weekdays: pickedDays('eD'),
-        starts_on: $('eKind').value === 'special' ? ($('eStart').value || null) : null, ends_on: $('eKind').value === 'special' ? ($('eEnd').value || null) : null }) }]);
+        starts_on: $('eKind').value === 'special' ? ($('eStart').value || null) : null, ends_on: $('eKind').value === 'special' ? ($('eEnd').value || null) : null,
+        ...($('eTpl') ? { perf_template_id: $('eTpl').value || null } : {}) }) }]);
   if (!ok) return;
   if (!ok.name) return toast('반 이름을 입력해 주세요');
   const { error } = await sb.from('classes').update(ok).eq('id', id);
