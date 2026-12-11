@@ -32,6 +32,9 @@ Deno.serve(async (req) => {
     if (type === 'UPDATE' && r.check_out_at && !o?.check_out_at) kind = 'out';
     if (r.status === 'absent' && r.method !== 'auto' && (type === 'INSERT' || o?.status !== 'absent')) kind = 'absent';
     if (!kind) return json({ skip: 'no event' });
+    // 지난 날짜를 고친 기록은 알림 없음
+    const todayKst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    if (r.att_date && r.att_date !== todayKst) return json({ skip: 'past date' });
 
     // 태블릿은 오늘 수업 반마다 한 줄씩 기록하므로, 같은 시각의 첫 줄만 알림
     if (kind === 'in' || kind === 'out') {

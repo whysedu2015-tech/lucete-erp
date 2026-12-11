@@ -27,4 +27,5 @@
 - 색: 남색 #1B2340, 루체테 빨강 #D7141C
 - 역할: 원장(role=owner) · 행정(role=teacher + is_office) · 교사. 원비·수강료·매출·특이사항은 원장·행정만 (`can_see_money()`, `student_fees` 표)
 - 수행 기록 기본틀은 전국 공통(본부 학원 R9WWGY, `academies.is_hq`, `perf_templates.is_global`). 본부 원장만 고치고, 캠퍼스는 반·월별 항목만 고친다.
-- 자동 결석 처리(attendance-close-day)는 실사용 전이라 2026-12-11에 꺼 둠. 실제 사용 시작일에 `select cron.schedule('attendance-close-day', '5 * * * *', 'select public.close_day();');`로 다시 켠다.
+- 자동 결석 처리는 학원마다 설정의 '자동 결석 처리 사용'(academy_settings.auto_close, 기본 꺼짐)으로 켠다. 예약 작업은 항상 켜 두고, 켠 학원만 처리한다 (14 SQL).
+- 지난 날짜 출석 수정은 method 'past', 등원 시각 없이 기록하고 학부모 알림을 보내지 않는다 (send-push도 오늘 날짜만 알림).
