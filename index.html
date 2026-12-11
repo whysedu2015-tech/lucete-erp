@@ -943,7 +943,7 @@ async function deleteNote(id) {
 // ============================================================
 // 수행 기록 (레벨별 기본틀 + 반·월별 수행 표)
 // ============================================================
-const PF = { items: [], sessions: [], recs: {}, tpls: [], titems: [] };
+const PF = { items: [], sessions: [], recs: {}, tpls: [], titems: [], autoTried: {} };
 const KIND_NAME = { score: '점수', check: 'O·X' };
 const passText = it => it.pass_score == null || it.pass_score === '' ? '' : it.pass_of ? `통과 ${+it.pass_score}/${+it.pass_of}` : `통과 ${+it.pass_score}점`;
 const pfMonth = () => $('pfMonth').value + '-01';
@@ -985,6 +985,12 @@ async function loadPerf() {
   const { data: items, error } = await sb.from('perf_items').select('*').eq('class_id', cid).eq('month', pfMonth()).order('sort').order('created_at');
   if (error) return toast(errText(error));
   PF.items = items || [];
+  // 이 달 항목이 없으면 지난달 항목(없으면 기본틀)으로 자동으로 만듦
+  if (!PF.items.length && !PF.autoTried[cid + pfMonth()]) {
+    PF.autoTried[cid + pfMonth()] = true;
+    const made = await autoCreateItems(cid);
+    if (made) return loadPerf();
+  }
   const ids = PF.items.map(i => i.id);
   PF.sessions = []; PF.recs = {};
   if (ids.length) {
@@ -1028,7 +1034,13 @@ async function saveRec(sid, kid, el) {
   PF.recs[sid + '|' + kid] = data;
   el.className = 'cell ' + evalCell(it, value);
 }
-async function importTemplate() {
+async function autoCreateItems(cid) {
+  const { data: prev } = await sb.from('perf_items').select('id').eq('class_id', cid).eq('month', prevMonth($('pfMonth').value)).limit(1);
+  if (prev && prev.length) { await copyPrevMonth(true); return true; }
+  if (templateFor(cls(cid)) && PF.titems.some(t => t.template_id === templateFor(cls(cid)).id)) { await importTemplate(true); return true; }
+  return false;
+}
+async function importTemplate(auto) {
   const c = cls($('pfClass').value), tpl = templateFor(c); if (!tpl) return;
   const tis = PF.titems.filter(t => t.template_id === tpl.id);
   if (!tis.length) return toast(`기본틀 '${tpl.name}'에 항목이 없어요`);
@@ -1040,11 +1052,11 @@ async function importTemplate() {
       const labels = (t.sessions || '').split(',').map(x => x.trim()).filter(Boolean);
       if (labels.length) { const r = await sb.from('perf_sessions').insert(labels.map((label, i) => ({ academy_id: academy.id, item_id: it.id, label, sort: i }))); if (r.error) throw r.error; }
     }
-    toast('기본틀에서 가져왔어요');
+    toast(auto ? `기본틀 '${tpl.name}'으로 이번 달 항목을 만들었어요` : '기본틀에서 가져왔어요');
   } catch (e) { toast(errText(e)); }
-  busy(false); loadPerf();
+  busy(false); if (!auto) loadPerf();
 }
-async function copyPrevMonth() {
+async function copyPrevMonth(auto) {
   const cid = $('pfClass').value, pm = prevMonth($('pfMonth').value);
   const { data: items, error } = await sb.from('perf_items').select('*').eq('class_id', cid).eq('month', pm).order('sort');
   if (error) return toast(errText(error));
@@ -1058,9 +1070,9 @@ async function copyPrevMonth() {
       const mine = (ss || []).filter(s => s.item_id === o.id);
       if (mine.length) { const r = await sb.from('perf_sessions').insert(mine.map(s => ({ academy_id: academy.id, item_id: it.id, label: s.label, sort: s.sort }))); if (r.error) throw r.error; }
     }
-    toast('지난달 항목을 복사했어요 (기록은 비어 있어요)');
+    toast(auto ? '지난달과 같은 항목으로 이번 달 표를 만들었어요' : '지난달 항목을 복사했어요 (기록은 비어 있어요)');
   } catch (e) { toast(errText(e)); }
-  busy(false); loadPerf();
+  busy(false); if (!auto) loadPerf();
 }
 const itemForm = (it = {}) => `
   <label style="margin-top:0">항목 이름</label><input id="iName" class="full" value="${esc(it.name)}" placeholder="예: 단어시험, Dictation, Homework">
