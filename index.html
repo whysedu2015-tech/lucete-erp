@@ -960,8 +960,11 @@ function templateFor(c) {
   return best;
 }
 // 칸 값 판정: '80/85/95' → 1차 80, 재시 85, 재재시 95
-function evalCell(it, v) {
-  v = String(v || '').trim(); if (!v) return '';
+function evalCell(it, v, r) {
+  v = String(v || '').trim(); r = r || {};
+  if (r.reretest_result === 'fail') return 'bad';
+  if (r.retest_result === 'pass' || r.reretest_result === 'pass') { const n0 = parseFloat(v); return it.pass_score != null && n0 >= +it.pass_score ? 'ok' : 'rp'; }
+  if (!v) return '';
   if (/결석/.test(v)) return 'abs';
   if (it.kind === 'check') return /^(x|미완|미제출|안함)$/i.test(v) ? 'bad' : 'ok';
   const nums = v.split('/').map(t => parseFloat(t)).filter(n => isFinite(n));
@@ -1025,28 +1028,52 @@ function renderPerf() {
         <span class="tag">${KIND_NAME[it.kind]}</span>${passText(it) ? `<span class="tag">${passText(it)}</span>` : ''}${it.retest ? '<span class="tag bad">재시 대상</span>' : ''}
         <span class="grow"></span><button class="small" onclick="editSession(null,'${it.id}')">+ 회차</button><button class="small" onclick="editPerfItem('${it.id}')">항목 수정</button></div>
       ${ss.length ? `<div class="scroll"><table class="pf"><thead><tr><th style="min-width:110px">학생</th>${ss.map(s => `<th><a href="#" onclick="editSession('${s.id}');return false">${esc(s.label)}</a>${s.held_on ? `<div class="muted" style="font-weight:400">${md(s.held_on)}</div>` : ''}</th>`).join('')}</tr></thead>
-      <tbody>${kids.map(k => `<tr><td><b>${esc(k.name)}</b></td>${ss.map(s => { const r = PF.recs[s.id + '|' + k.id] || {}; const st = evalCell(it, r.value);
+      <tbody>${kids.map(k => `<tr><td><b>${esc(k.name)}</b></td>${ss.map(s => { const r = PF.recs[s.id + '|' + k.id] || {}; const st = evalCell(it, r.value, r);
         return `<td><input class="cell ${st}" value="${esc(r.value)}" onchange="saveRec('${s.id}','${k.id}',this)">${it.retest ? retestTag(r, st, s.id, k.id) : ''}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${ss.length + 1}" class="muted">이 반에 학생이 없어요.</td></tr>`}</tbody></table></div>`
       : '<p class="muted" style="margin:0">[+ 회차]를 눌러 unit 5, week1처럼 회차를 추가해 주세요.</p>'}</div>`;
   }).join('') + `<div class="row"><button onclick="editPerfItem()">+ 항목 추가</button></div>`;
 }
-// 재시 날짜 표시: 칸 아래 작은 글씨 (누르면 날짜 입력)
+const retestText = (r, st) => r.reretest_result === 'pass' ? '재재시 통과' : r.reretest_result === 'fail' ? '재재시 미통과'
+  : r.retest_result === 'pass' ? '재시 통과' : r.reretest_on ? `재재시 ${md(r.reretest_on)}` : r.retest_result === 'again' ? '재재시 날짜 넣기'
+  : r.retest_on ? `재시 ${md(r.retest_on)}` : st === 'bad' ? '+ 재시 날짜' : st === 'rp' ? '재시 결과 넣기' : '';
+// 재시 날짜 표시: 칸 아래 작은 글씨 (누르면 재시 창)
 function retestTag(r, st, sid, kid) {
-  const t = r.reretest_on ? `재재시 ${md(r.reretest_on)}` : r.retest_on ? `재시 ${md(r.retest_on)}` : st === 'bad' ? '+ 재시 날짜' : '';
+  const t = retestText(r, st);
   return `<div class="rt"><a href="#" id="rt_${sid}_${kid}" onclick="openRetest('${sid}','${kid}');return false" style="${t ? '' : 'visibility:hidden'}">${t || '+ 재시 날짜'}</a></div>`;
 }
 async function openRetest(sid, kid) {
   const r = PF.recs[sid + '|' + kid] || {}, ses = PF.sessions.find(s => s.id === sid) || {}, it = PF.items.find(i => i.id === ses.item_id) || {};
+  const tk = String(r.value || '').split('/').map(x => x.trim());
+  const rest = tk.slice(3).join('/');
+  const radio = (name, val, label, cur) => `<label style="display:inline-flex;gap:6px;align-items:center;margin:0 14px 0 0;color:var(--text)"><input type="radio" name="${name}" value="${val}" ${cur === val ? 'checked' : ''} style="width:20px;height:20px;min-height:auto" onchange="document.getElementById('rrBox').classList.toggle('hidden', !(document.querySelector('input[name=rr1]:checked')||{}).value || document.querySelector('input[name=rr1]:checked').value !== 'again')"> ${label}</label>`;
   const v = await modal(`${stu(kid).name} · ${it.name} ${ses.label}`, `
-    <p class="muted" style="margin-top:0">지금 기록: <b>${esc(r.value) || '-'}</b> · ${passText(it) || '통과 점수 없음'}</p>
-    <div class="grid-form"><div><label style="margin-top:0">재시 날짜</label><input id="rt1" type="date" value="${r.retest_on || ''}"></div>
-    <div><label style="margin-top:0">재재시 날짜</label><input id="rt2" type="date" value="${r.reretest_on || ''}"></div></div>
-    <p class="muted">날짜를 넣거나 바꾸면, 학부모 앱 알림을 켠 학부모에게 재시험 날짜 알림이 가요. 재시 점수는 칸에 80/85처럼 이어서 적어 주세요.</p>`,
-    [{ text: '취소', value: null }, { text: '날짜 지우기', value: 'clear' }, { text: '저장', cls: 'primary', value: () => ({ retest_on: $('rt1').value || null, reretest_on: $('rt2').value || null }) }]);
+    <p class="muted" style="margin-top:0">${passText(it) || '통과 점수 없음'}</p>
+    <label style="margin-top:0">1차 점수</label><input id="rs0" class="full" value="${esc(tk[0] || '')}">
+    <div style="border:1px solid #ECEDF1;border-radius:12px;padding:12px 14px;margin-top:12px">
+      <b>재시</b>
+      <div class="grid-form"><div><label>재시 날짜</label><input id="rt1" type="date" value="${r.retest_on || ''}"></div>
+      <div><label>재시 점수</label><input id="rs1" value="${esc(tk[1] || '')}" placeholder="예: 85"></div></div>
+      <label>결과</label>${radio('rr1', 'pass', '통과', r.retest_result)}${radio('rr1', 'again', '재재시', r.retest_result)}
+    </div>
+    <div id="rrBox" class="${r.retest_result === 'again' ? '' : 'hidden'}" style="border:1px solid #F3B8B2;border-radius:12px;padding:12px 14px;margin-top:12px">
+      <b>재재시</b>
+      <div class="grid-form"><div><label>재재시 날짜</label><input id="rt2" type="date" value="${r.reretest_on || ''}"></div>
+      <div><label>재재시 점수</label><input id="rs2" value="${esc(tk[2] || '')}" placeholder="예: 95"></div></div>
+      <label>결과</label>${radio('rr2', 'pass', '통과', r.reretest_result)}${radio('rr2', 'fail', '미통과', r.reretest_result)}
+    </div>
+    <p class="muted">재시·재재시 날짜를 넣거나 바꾸면, 학부모 앱 알림을 켠 학부모에게 날짜 알림이 가요. 점수는 표의 칸에 '1차/재시/재재시'로 함께 보여요.</p>`,
+    [{ text: '취소', value: null }, { text: '재시 지우기', value: 'clear' }, { text: '저장', cls: 'primary', value: () => {
+      const r1 = (document.querySelector('input[name=rr1]:checked') || {}).value || null;
+      const r2 = r1 === 'again' ? ((document.querySelector('input[name=rr2]:checked') || {}).value || null) : null;
+      const sc = [$('rs0').value.trim(), $('rs1').value.trim(), r1 === 'again' ? $('rs2').value.trim() : ''];
+      while (sc.length && !sc[sc.length - 1]) sc.pop();
+      const val = [...sc, ...(rest ? [rest] : [])].join('/') || null;
+      return { value: val, retest_on: $('rt1').value || null, retest_result: r1, reretest_on: r1 === 'again' ? ($('rt2').value || null) : null, reretest_result: r2 };
+    } }]);
   if (!v) return;
-  const patch = v === 'clear' ? { retest_on: null, reretest_on: null } : v;
-  const { data, error } = await sb.from('perf_records').upsert({ academy_id: academy.id, session_id: sid, student_id: kid, value: r.value || null, ...patch, updated_by: me.id, updated_at: new Date().toISOString() }, { onConflict: 'session_id,student_id' }).select().single();
-  if (error) return toast(errText(error));
+  const patch = v === 'clear' ? { value: tk[0] || null, retest_on: null, reretest_on: null, retest_result: null, reretest_result: null } : v;
+  const { data, error } = await sb.from('perf_records').upsert({ academy_id: academy.id, session_id: sid, student_id: kid, ...patch, updated_by: me.id, updated_at: new Date().toISOString() }, { onConflict: 'session_id,student_id' }).select().single();
+  if (error) return toast(/retest_result/.test(error.message) ? '재시 결과 기능이 아직 서버에 설치되지 않았어요 (13 SQL 실행 필요)' : errText(error));
   PF.recs[sid + '|' + kid] = data; toast('저장했어요'); renderPerf();
 }
 // 재시 일정: 날짜별로 학원 전체 재시·재재시 학생
@@ -1067,8 +1094,8 @@ async function saveRec(sid, kid, el) {
   const { data, error } = await sb.from('perf_records').upsert(row, { onConflict: 'session_id,student_id' }).select().single();
   if (error) return toast(errText(error));
   PF.recs[sid + '|' + kid] = data;
-  el.className = 'cell ' + evalCell(it, value);
-  if (it.retest) { const a = $(`rt_${sid}_${kid}`); if (a) { const st = evalCell(it, value), t = data.reretest_on ? `재재시 ${md(data.reretest_on)}` : data.retest_on ? `재시 ${md(data.retest_on)}` : st === 'bad' ? '+ 재시 날짜' : ''; a.textContent = t || '+ 재시 날짜'; a.style.visibility = t ? '' : 'hidden'; } }
+  el.className = 'cell ' + evalCell(it, value, data);
+  if (it.retest) { const a = $(`rt_${sid}_${kid}`); if (a) { const t = retestText(data, evalCell(it, value, data)); a.textContent = t || '+ 재시 날짜'; a.style.visibility = t ? '' : 'hidden'; } }
 }
 async function autoCreateItems(cid) {
   const { data: prev } = await sb.from('perf_items').select('id').eq('class_id', cid).eq('month', prevMonth($('pfMonth').value)).limit(1);

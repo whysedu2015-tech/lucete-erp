@@ -275,7 +275,10 @@ function render() {
   const pf = (D.perf || []).filter(x => x.student_id === kid);
   const groups = [];
   pf.forEach(x => { const k = x.class + '|' + x.item; let g = groups.find(g => g.k === k); if (!g) groups.push(g = { k, x, rows: [] }); g.rows.push(x); });
-  const st = (x) => { const v = String(x.value || '').trim(); if (!v) return ''; if (/결석/.test(v)) return 'gray';
+  const st = (x) => { const v = String(x.value || '').trim();
+    if (x.reretest_result === 'fail') return 'bad';
+    if (x.retest_result === 'pass' || x.reretest_result === 'pass') return x.pass != null && parseFloat(v) >= x.pass ? 'ok' : 'rp';
+    if (!v) return ''; if (/결석/.test(v)) return 'gray';
     if (x.kind === 'check') return /^(x|미완|미제출|안함)$/i.test(v) ? 'bad' : 'ok';
     const n = v.split('/').map(parseFloat).filter(isFinite); if (!n.length || x.pass == null) return 'plain';
     return n[0] >= x.pass ? 'ok' : n.slice(1).some(k => k >= x.pass) ? 'rp' : 'bad'; };
@@ -283,7 +286,9 @@ function render() {
   const md2 = d => { const t = new Date(d + 'T00:00:00'); return `${t.getMonth() + 1}/${t.getDate()}(${'일월화수목금토'[t.getDay()]})`; };
   $('perfList').innerHTML = groups.length ? groups.map(g => `<div class="card"><h3 style="margin-bottom:4px">${esc(g.x.item)}</h3>
       <div class="muted" style="margin-bottom:6px">${esc(g.x.class)}${pass(g.x) ? ' · ' + pass(g.x) : ''}</div>
-      ${g.rows.map(x => { const c = st(x); const rt = x.reretest_on ? `<div class="muted" style="color:var(--bad)">재재시험 ${md2(x.reretest_on)}</div>` : x.retest_on ? `<div class="muted" style="color:var(--bad)">재시험 ${md2(x.retest_on)}</div>` : '';
+      ${g.rows.map(x => { const c = st(x); const rtt = x.reretest_result === 'pass' ? '재재시 통과' : x.reretest_result === 'fail' ? '재재시 미통과' : x.retest_result === 'pass' ? '재시 통과'
+          : x.reretest_on ? `재재시험 ${md2(x.reretest_on)}` : x.retest_on ? `재시험 ${md2(x.retest_on)}` : '';
+        const rt = rtt ? `<div class="muted" style="color:${/통과$/.test(rtt) && !/미통과/.test(rtt) ? '#B54708' : 'var(--bad)'}">${rtt}</div>` : '';
         return `<div class="item"><div><div class="d">${esc(x.session)}</div>${x.held_on ? `<div class="muted">${md2(x.held_on)}</div>` : ''}</div>
           <div style="text-align:right">${x.value ? `<span class="tag ${c === 'ok' ? 'ok' : c === 'bad' ? 'bad' : c === 'rp' ? 'warn' : 'gray'}">${esc(x.value)}</span>` : '<span class="muted">-</span>'}${rt}</div></div>`; }).join('')}</div>`).join('')
     : '<div class="card"><div class="empty">이 달의 수행 기록이 없어요.</div></div>';
