@@ -14,6 +14,7 @@
 - 새 표를 만드는 SQL에는 RLS 규칙과 함께 **`grant select, insert, update, delete ... to authenticated`도 꼭 넣는다** (이 프로젝트는 새 표에 권한이 자동으로 주어지지 않아 "permission denied"가 난 적 있음).
 - 특정 학원에만 넣는 SQL은 학원 이름(like '%삼송%')이 아니라 **학원 코드**로 찾는다 (이름이 비슷한 학원이 여러 개라 실패한 적 있음). 코드를 모르면 먼저 물어본다.
 - 파일을 줄 때는 **어디에 붙여 넣는지**(SQL Editor인지, Edge Functions 코드 편집기인지) 파일마다 따로 분명히 안내한다. .sql은 SQL Editor, .ts는 Edge Functions (Supabase 코드를 SQL Editor에 붙여 넣은 적 있음).
+- 예약 작업(pg_cron)은 `cron.job` 표를 직접 update하면 permission denied가 난다. 끄기는 `select cron.unschedule('이름');`, 켜기는 `select cron.schedule(...)`로 안내한다.
 - 앱을 고쳐 올린 뒤에는 브라우저가 옛 버전을 보여줄 수 있으니 Ctrl + Shift + R 새로고침을 안내한다.
 
 ## 구조
@@ -26,3 +27,4 @@
 - 색: 남색 #1B2340, 루체테 빨강 #D7141C
 - 역할: 원장(role=owner) · 행정(role=teacher + is_office) · 교사. 원비·수강료·매출·특이사항은 원장·행정만 (`can_see_money()`, `student_fees` 표)
 - 수행 기록 기본틀은 전국 공통(본부 학원 R9WWGY, `academies.is_hq`, `perf_templates.is_global`). 본부 원장만 고치고, 캠퍼스는 반·월별 항목만 고친다.
+- 자동 결석 처리(attendance-close-day)는 실사용 전이라 2026-12-11에 꺼 둠. 실제 사용 시작일에 `select cron.schedule('attendance-close-day', '5 * * * *', 'select public.close_day();');`로 다시 켠다.
