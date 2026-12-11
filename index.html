@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="config.js"></script>
 <style>
   :root{
@@ -115,6 +116,7 @@
   .st-row .acts{display:flex;gap:6px;flex-shrink:0}
   .st-row .acts button{min-height:42px}
   .cls-foot{padding:12px 18px;background:#FAFAFB}
+  .qrbox svg{width:100%;height:100%;display:block}
   .side-card{background:#fff;border-radius:14px;padding:18px;margin-bottom:14px}
   .side-card h3{margin:0 0 12px;font-size:16px}
   .side-card.alert{border-top:4px solid var(--bad)}
@@ -1329,11 +1331,24 @@ async function registerKiosk() {
   if (error) return toast(errText(error));
   $('kName').value = '';
   const url = new URL('kiosk.html', location.href); url.hash = `k=${token}&a=${encodeURIComponent(academy.name)}`;
-  await modal('태블릿 등록 주소', `
-    <p style="margin-top:0;line-height:1.6">아래 주소를 <b>${esc(name)}</b>에서 한 번 열어 주세요. 열면 등록이 끝나고, 그 뒤로는 출석 화면이 바로 떠요.</p>
-    <textarea id="kUrl" class="full" readonly style="min-height:90px;font-size:13px">${esc(url.href)}</textarea>
-    <div class="msg err">이 주소는 지금 한 번만 보여요. 다른 사람에게 보내지 마세요. 잃어버리면 태블릿을 새로 등록하면 돼요.</div>`,
-    [{ text: '주소 복사', value: () => { navigator.clipboard && navigator.clipboard.writeText(url.href); toast('복사했어요'); return true; } }, { text: '닫기', cls: 'primary', value: true }]);
+  let qr = '';
+  try { const q = qrcode(0, 'L'); q.addData(url.href); q.make(); qr = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) { console.warn(e); }
+  const go = await modal('태블릿 등록 완료', `
+    <p style="margin-top:0;line-height:1.6"><b>${esc(name)}</b>에서 출석 화면을 여는 방법은 두 가지예요.</p>
+    <div style="padding:14px;border:1px solid #ECEDF1;border-radius:12px;margin-bottom:12px">
+      <b>1. 지금 이 기기가 ${esc(name)}이면</b>
+      <p class="muted" style="margin:6px 0 0">아래 <b>[이 태블릿에서 바로 열기]</b>를 누르세요. 관리 페이지는 로그아웃되고 출석 화면이 열려요.</p>
+    </div>
+    <div style="padding:14px;border:1px solid #ECEDF1;border-radius:12px;display:flex;gap:14px;align-items:center">
+      ${qr ? `<div style="width:210px;height:210px;flex:none" class="qrbox">${qr}</div>` : ''}
+      <div><b>2. 다른 태블릿이면</b>
+      <p class="muted" style="margin:6px 0 0;line-height:1.6">그 태블릿의 카메라로 QR 코드를 찍고 나오는 주소를 열어요.${qr ? '' : ' (QR을 만들지 못했어요. [주소 복사]를 써 주세요.)'}</p></div>
+    </div>
+    <div class="msg err" style="margin-top:12px">이 QR과 주소는 지금 한 번만 보여요. 다른 사람에게 보내지 마세요. 잃어버리면 태블릿을 새로 등록하면 돼요.</div>`,
+    [{ text: '주소 복사', check: () => { navigator.clipboard && navigator.clipboard.writeText(url.href); toast('주소를 복사했어요'); return false; } },
+     { text: '닫기', value: 'close' },
+     { text: '이 태블릿에서 바로 열기', cls: 'primary', value: 'open' }]);
+  if (go === 'open') { await sb.auth.signOut(); location.href = url.href; return; }
   loadSettings();
 }
 async function toggleKiosk(id, active) {
