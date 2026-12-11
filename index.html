@@ -242,7 +242,7 @@
     <button data-tab="monthly">월간 출석부</button>
     <button data-tab="makeup">보강</button>
     <button data-tab="counsel">상담</button>
-    <button data-tab="tuition">수강료</button>
+    <button data-tab="tuition" class="money-only">수강료</button>
     <button data-tab="notice">공지</button>
     <button data-tab="people">학생·반</button>
     <button data-tab="settings" id="tabSettings">설정</button>
@@ -310,7 +310,13 @@
     <section id="tab-tuition" class="hidden">
       <div class="page-head"><h2>수강료</h2><div class="row"><input type="month" id="tMonth"></div></div>
       <div class="kpis" id="tuitionKpis"></div>
-      <div class="card"><div class="scroll" id="tuitionList"></div></div>
+      <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h3 style="margin:0">최근 6개월 매출 <span class="muted" style="font-weight:500;font-size:13px">(납부 완료 금액)</span></h3></div><div id="tuitionTrend"></div></div>
+      <div class="card">
+        <div class="row" style="margin-bottom:10px"><h3 class="grow" style="margin:0">학생별 수강료</h3>
+          <input id="tSearch" placeholder="이름 검색">
+          <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="tUnpaidOnly" style="min-height:auto"> 미납만 보기</label></div>
+        <p class="muted" style="margin-top:0">금액은 학생의 월 원비로 자동으로 들어가요. 이번 달만 다르면 칸의 금액을 고치면 그 달에만 적용돼요.</p>
+        <div class="scroll" id="tuitionList"></div></div>
     </section>
 
     <!-- 공지 -->
@@ -358,13 +364,19 @@
           <div><label for="stSchool">학교</label><input id="stSchool"></div>
           <div><label for="stGrade">학년</label><input id="stGrade" placeholder="예: 초5"></div>
           <div><label for="stEnrolled">등록일</label><input id="stEnrolled" type="date"></div>
+          <div><label for="stSPhone">학생 전화번호</label><input id="stSPhone" inputmode="tel"></div>
+          <div><label for="stShuttle">셔틀 이용 내역</label><input id="stShuttle" placeholder="예: 월수 왕복"></div>
+          <div class="money-only"><label for="stFee1">수강비 (원)</label><input id="stFee1" inputmode="numeric" placeholder="예: 280000"></div>
+          <div class="money-only"><label for="stFee2">셔틀비 (원)</label><input id="stFee2" inputmode="numeric" placeholder="예: 30000"></div>
+          <div class="money-only"><label for="stFee3">교재비·기타 (원)</label><input id="stFee3" inputmode="numeric"></div>
+          <div class="money-only"><label for="stNote">특이사항</label><input id="stNote" placeholder="예: 형제할인 5%"></div>
         </div>
         <button class="primary" style="margin-top:14px" onclick="addStudent()">학생 추가</button>
       </div>
 
       <div class="card hidden" id="stImport">
         <div class="row"><h3 class="grow" style="margin:0">엑셀로 한꺼번에 등록</h3><button class="small" onclick="downloadStudentTemplate()">양식 받기</button><button class="small" onclick="togglePanel('stImport')">닫기</button></div>
-        <p class="muted">양식의 칸: 이름, 아이디, 반, PIN, 학부모번호, 학교, 학년, 요일. 없는 반은 요일과 함께 자동으로 만들어져요.</p>
+        <p class="muted">양식의 칸: 이름, 아이디, 반, PIN, 학부모번호, 학생번호, 학교, 학년, 요일, 수강비, 셔틀비, 교재비·기타, 셔틀이용내역, 특이사항. 없는 반은 요일과 함께 자동으로 만들어져요. (원비와 특이사항은 원장·행정 선생님이 올릴 때만 저장돼요)</p>
         <input type="file" id="stFile" accept=".xlsx,.xls,.csv">
         <div id="stPreview"></div>
       </div>
@@ -416,9 +428,9 @@
             <div><label for="tName">이름</label><input id="tName"></div>
             <div><label for="tEmail">이메일 (로그인 아이디)</label><input id="tEmail" type="email" autocomplete="off"></div>
             <div><label for="tPw">임시 비밀번호 (6자 이상)</label><input id="tPw" autocomplete="new-password"></div>
-            <div><label for="tRole">역할</label><select id="tRole"><option value="teacher">선생님</option><option value="owner">원장</option></select></div>
+            <div><label for="tRole">역할</label><select id="tRole"><option value="teacher">교사</option><option value="office">행정</option><option value="owner">원장</option></select></div>
           </div>
-          <p class="muted">만든 뒤 이메일과 임시 비밀번호를 선생님께 알려 주세요. 선생님은 로그인 후 위쪽 [비밀번호 변경]으로 바꿀 수 있어요.</p>
+          <p class="muted">교사는 출석·보강·상담·학생 관리를, 행정은 여기에 더해 수강료·원비·매출을 볼 수 있어요. 원장은 모든 기능을 써요.<br>만든 뒤 이메일과 임시 비밀번호를 선생님께 알려 주세요. 선생님은 로그인 후 위쪽 [비밀번호 변경]으로 바꿀 수 있어요.</p>
           <button class="primary" id="tBtn" onclick="createTeacher()">계정 만들기</button>
         </div>
         <div class="scroll" style="margin-top:14px"><table><thead><tr><th>이름</th><th>이메일</th><th>역할</th><th>상태</th><th></th></tr></thead><tbody id="teacherRows"></tbody></table></div>
@@ -436,7 +448,7 @@
 // ============================================================
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let me = null, academy = null, settings = null;
-const S = { classes: [], students: [], sc: [], teachers: [] };
+const S = { classes: [], students: [], sc: [], teachers: [], fees: {} };
 const DAY = ['일','월','화','수','목','금','토'];
 
 const $ = id => document.getElementById(id);
@@ -447,6 +459,11 @@ const hm = d => d ? new Date(d).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Se
 const md = ymd => ymd ? `${+ymd.slice(5,7)}/${+ymd.slice(8,10)}` : '';
 const fmtDT = d => d ? new Date(d).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
 const isOwner = () => me && me.role === 'owner';
+const canMoney = () => !!me && (me.role === 'owner' || !!me.is_office);       // 원장·행정: 원비·수강료·매출
+const roleOf = t => t.role === 'owner' ? 'owner' : t.is_office ? 'office' : 'teacher';
+const ROLE_NAME = { owner: '원장', office: '행정', teacher: '교사' };
+const won = n => (Number(n) || 0).toLocaleString('ko-KR') + '원';
+const toInt = v => { const d = String(v ?? '').replace(/[^\d]/g, ''); return d ? parseInt(d, 10) : 0; };
 const stu = id => S.students.find(s => s.id === id) || { name: '(삭제된 학생)' };
 const cls = id => S.classes.find(c => c.id === id);
 const clsName = id => (cls(id) || {}).name || '반 없음';
@@ -569,8 +586,10 @@ async function loadMe() {
   academy = a;
   $('hAcademy').textContent = a.name;
   $('hCode').textContent = a.code; $('bigCode').textContent = a.code;
-  $('hUser').textContent = `${t.name} ${isOwner() ? '원장님' : '선생님'}`;
+  $('hUser').textContent = `${t.name} ${isOwner() ? '원장님' : t.is_office ? '행정 선생님' : '선생님'}`;
   document.querySelectorAll('.owner-only').forEach(el => el.classList.toggle('hidden', !isOwner()));
+  document.querySelectorAll('.money-only').forEach(el => el.classList.toggle('hidden', !canMoney()));
+  if (currentTab === 'tuition' && !canMoney()) currentTab = 'today';
   await loadBase();
   show('mainView');
   openTab(currentTab);
@@ -582,14 +601,16 @@ async function loadMe() {
 async function loadBase() {
   const r = await Promise.all([
     sb.from('classes').select('*').order('name'),
-    sb.from('students').select('id,name,login_id,class_id,active,status,parent_phone,parent_phone_last4,school,grade,enrolled_on,created_at').order('name'),
+    sb.from('students').select('id,name,login_id,class_id,active,status,parent_phone,parent_phone_last4,student_phone,shuttle_note,school,grade,enrolled_on,created_at').order('name'),
     sb.from('student_classes').select('student_id,class_id'),
     sb.from('teachers').select('*').order('created_at'),
     sb.from('academy_settings').select('*').eq('academy_id', academy.id).maybeSingle(),
+    canMoney() ? sb.from('student_fees').select('*') : Promise.resolve({ data: [] }),
   ]);
   const err = r.find(x => x.error); if (err) toast(errText(err.error));
   S.classes = r[0].data || []; S.students = r[1].data || []; S.sc = r[2].data || []; S.teachers = r[3].data || [];
   settings = r[4].data || { close_time: '22:00:00' };
+  S.fees = Object.fromEntries((r[5].data || []).map(f => [f.student_id, f]));
   const pend = S.teachers.filter(t => t.status === 'pending').length;
   $('tabSettings').textContent = isOwner() && pend ? `설정 (${pend})` : '설정';
 }
@@ -631,7 +652,7 @@ async function loadToday() {
   const { data, error } = await sb.from('attendance').select('*').eq('att_date', T.date);
   if (error) toast(errText(error));
   T.att = data || [];
-  if (T.filter === null) T.filter = isOwner() ? 'all' : 'mine';
+  if (T.filter === null) T.filter = canMoney() ? 'all' : 'mine';
   renderToday();
   renderTodaySide();
 }
@@ -726,7 +747,7 @@ async function renderTodaySide() {
   const [a, m, t] = await Promise.all([
     sb.from('attendance').select('student_id,att_date,status').gte('att_date', since).not('class_id', 'is', null).order('att_date', { ascending: false }),
     sb.from('makeup_lessons').select('id,student_id,missed_on,scheduled_at').eq('done', false).order('missed_on'),
-    sb.from('tuition_payments').select('student_id,paid').eq('billing_month', month),
+    canMoney() ? sb.from('tuition_payments').select('student_id,paid').eq('billing_month', month) : Promise.resolve({ data: [] }),
   ]);
   // 연속 결석: 날짜별로 하루라도 출석이 있으면 출석으로 봄
   const byStu = {};
@@ -748,9 +769,9 @@ async function renderTodaySide() {
     <div class="side-card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">보강 대기</h3><span class="muted">${mk.length}명</span></div>
       <div style="margin-top:10px">${mk.slice(0, 6).map(x => `<div class="side-item"><span>${esc(stu(x.student_id).name)}</span><span class="muted">${md(x.missed_on)} 결석 · ${x.scheduled_at ? fmtDT(x.scheduled_at) : '일정 미정'}</span></div>`).join('') || '<div class="muted">대기 중인 보강이 없어요.</div>'}</div>
       ${mk.length ? '<button class="small full" style="margin-top:10px" onclick="openTab(\'makeup\')">보강 관리</button>' : ''}</div>
-    <div class="side-card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">수강료 미납</h3><span class="muted">${+T.date.slice(5,7)}월분 ${unpaid.length}명</span></div>
+    ${!canMoney() ? '' : `<div class="side-card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">수강료 미납</h3><span class="muted">${+T.date.slice(5,7)}월분 ${unpaid.length}명</span></div>
       <div style="margin-top:10px">${unpaid.slice(0, 6).map(s => `<div class="side-item"><span>${esc(s.name)}</span><span class="muted">${esc(clsName(s.class_id))}</span></div>`).join('') || '<div class="muted">모두 납부했어요.</div>'}</div>
-      ${unpaid.length ? '<button class="small full" style="margin-top:10px" onclick="openTab(\'tuition\')">수강료 관리</button>' : ''}</div>`;
+      ${unpaid.length ? '<button class="small full" style="margin-top:10px" onclick="openTab(\'tuition\')">수강료 관리</button>' : ''}</div>`}`;
 }
 
 function openKioskHelp() {
@@ -876,30 +897,68 @@ async function deleteNote(id) {
 // ============================================================
 function initTuition() { if (!$('tMonth').value) $('tMonth').value = kstDate().slice(0, 7); loadTuition(); }
 $('tMonth').onchange = () => loadTuition();
+$('tSearch').oninput = () => renderTuition(); $('tUnpaidOnly').onchange = () => renderTuition();
+const TU = { map: {}, trend: [] };
+const feeOf = sid => S.fees[sid] || {};
+// 그 달 금액: 수강료 기록에 금액이 있으면 그것, 없으면 학생의 월 원비
+function monthAmt(sid, r = TU.map[sid] || {}) {
+  const f = feeOf(sid);
+  const a = { tuition: r.tuition ?? f.tuition ?? 0, shuttle: r.shuttle ?? f.shuttle ?? 0, other: r.other ?? f.other ?? 0 };
+  a.total = (a.tuition || 0) + (a.shuttle || 0) + (a.other || 0);
+  return a;
+}
+const monthsBack = (ym, n) => { const [y, m] = ym.split('-').map(Number); const out = []; for (let i = n - 1; i >= 0; i--) { const d = new Date(Date.UTC(y, m - 1 - i, 1)); out.push(d.toISOString().slice(0, 7)); } return out; };
 async function loadTuition() {
-  const month = $('tMonth').value + '-01';
-  const { data, error } = await sb.from('tuition_payments').select('*').eq('billing_month', month);
-  if (error) return toast(errText(error));
-  const map = Object.fromEntries((data || []).map(r => [r.student_id, r]));
+  const ym = $('tMonth').value, month = ym + '-01';
+  const months = monthsBack(ym, 6);
+  const [cur, hist] = await Promise.all([
+    sb.from('tuition_payments').select('*').eq('billing_month', month),
+    sb.from('tuition_payments').select('student_id,billing_month,paid,tuition,shuttle,other').eq('paid', true).gte('billing_month', months[0] + '-01').lte('billing_month', month),
+  ]);
+  if (cur.error) return toast(errText(cur.error));
+  TU.map = Object.fromEntries((cur.data || []).map(r => [r.student_id, r]));
+  TU.trend = months.map(m => ({ m, sum: (hist.data || []).filter(r => r.billing_month.slice(0, 7) === m).reduce((t, r) => t + monthAmt(r.student_id, r).total, 0) }));
+  renderTuition();
+}
+function renderTuition() {
   const list = activeStudents();
-  const nPaid = list.filter(s => map[s.id] && map[s.id].paid).length;
+  const paidL = list.filter(s => TU.map[s.id] && TU.map[s.id].paid), unpaidL = list.filter(s => !(TU.map[s.id] && TU.map[s.id].paid));
+  const sum = l => l.reduce((t, s) => t + monthAmt(s.id).total, 0);
   $('tuitionKpis').innerHTML = `
-    <div class="kpi"><div class="l">재원생</div><div class="v">${list.length}<small> 명</small></div></div>
-    <div class="kpi"><div class="l">납부</div><div class="v" style="color:var(--ok)">${nPaid}<small> 명</small></div></div>
-    <div class="kpi"><div class="l">미납</div><div class="v" style="color:var(--bad)">${list.length - nPaid}<small> 명</small></div></div>`;
-  $('tuitionList').innerHTML = list.length ? `<table><thead><tr><th>학생</th><th>정규반</th><th>납부</th><th>납부일</th><th>메모</th></tr></thead><tbody>
-    ${list.map(s => { const r = map[s.id] || {}; return `<tr><td><b>${esc(s.name)}</b></td><td>${esc(clsName(s.class_id))}</td>
-      <td><label style="margin:0;display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" style="width:22px;height:22px;min-height:auto" ${r.paid ? 'checked' : ''} onchange="savePay('${s.id}',{paid:this.checked,paid_on:this.checked?'${kstDate()}':null},true)"> ${r.paid ? '<span class="tag ok">납부</span>' : '<span class="tag bad">미납</span>'}</label></td>
+    <div class="kpi"><div class="l">이번 달 받은 금액</div><div class="v" style="color:var(--ok);font-size:26px">${won(sum(paidL))}</div><div class="muted">납부 ${paidL.length}명</div></div>
+    <div class="kpi" style="cursor:pointer" onclick="$('tUnpaidOnly').checked=true;renderTuition()"><div class="l">미납 금액</div><div class="v" style="color:var(--bad);font-size:26px">${won(sum(unpaidL))}</div><div class="muted">미납 ${unpaidL.length}명 · 눌러서 보기</div></div>
+    <div class="kpi"><div class="l">이번 달 청구 합계</div><div class="v" style="font-size:26px">${won(sum(list))}</div><div class="muted">재원생 ${list.length}명</div></div>`;
+  const max = Math.max(1, ...TU.trend.map(x => x.sum));
+  $('tuitionTrend').innerHTML = `<div style="display:flex;gap:10px;align-items:flex-end;height:170px;padding-top:6px">${TU.trend.map(x => `
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%">
+      <div style="font-size:12px;font-weight:700;margin-bottom:4px;white-space:nowrap">${x.sum ? Math.round(x.sum / 10000).toLocaleString('ko-KR') + '만' : '-'}</div>
+      <div title="${won(x.sum)}" style="width:100%;max-width:46px;height:${Math.max(2, x.sum / max * 120)}px;background:${x.m === $('tMonth').value ? 'var(--red)' : '#1B2340'};border-radius:6px 6px 0 0"></div>
+      <div class="muted" style="margin-top:6px">${+x.m.slice(5)}월</div></div>`).join('')}</div>`;
+  const q = $('tSearch').value.trim(), only = $('tUnpaidOnly').checked;
+  const shown = (only ? unpaidL : list).filter(s => !q || s.name.includes(q));
+  const num = (sid, k, v) => `<input inputmode="numeric" style="width:96px;text-align:right" value="${(v || 0).toLocaleString('ko-KR')}" onfocus="this.value=this.value.replace(/,/g,'')" onchange="saveAmt('${sid}','${k}',this.value)">`;
+  $('tuitionList').innerHTML = shown.length ? `<table><thead><tr><th>학생</th><th>정규반</th><th style="text-align:right">수강비</th><th style="text-align:right">셔틀비</th><th style="text-align:right">교재·기타</th><th style="text-align:right">합계</th><th>납부</th><th>납부일</th><th>메모</th></tr></thead><tbody>
+    ${shown.map(s => { const r = TU.map[s.id] || {}, a = monthAmt(s.id); return `<tr><td><a href="#" onclick="showStudent('${s.id}');return false"><b>${esc(s.name)}</b></a></td><td>${esc(clsName(s.class_id))}</td>
+      <td style="text-align:right">${num(s.id, 'tuition', a.tuition)}</td><td style="text-align:right">${num(s.id, 'shuttle', a.shuttle)}</td><td style="text-align:right">${num(s.id, 'other', a.other)}</td>
+      <td style="text-align:right;font-weight:700;white-space:nowrap">${won(a.total)}</td>
+      <td><label style="margin:0;display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" style="width:22px;height:22px;min-height:auto" ${r.paid ? 'checked' : ''} onchange="togglePaid('${s.id}',this.checked)"> ${r.paid ? '<span class="tag ok">납부</span>' : '<span class="tag bad">미납</span>'}</label></td>
       <td><input type="date" value="${r.paid_on || ''}" onchange="savePay('${s.id}',{paid_on:this.value||null})"></td>
       <td><input value="${esc(r.memo)}" placeholder="메모" onchange="savePay('${s.id}',{memo:this.value})"></td></tr>`; }).join('')}
-    </tbody></table>` : '<p class="muted">재원생이 없어요.</p>';
+    </tbody></table>` : `<p class="muted">${only ? '미납 학생이 없어요.' : '재원생이 없어요.'}</p>`;
 }
 async function savePay(sid, patch, reload) {
   const row = { academy_id: academy.id, student_id: sid, billing_month: $('tMonth').value + '-01', ...patch };
   const { error } = await sb.from('tuition_payments').upsert(row, { onConflict: 'student_id,billing_month' });
-  if (error) return toast(errText(error));
-  toast('저장했어요'); if (reload) loadTuition();
+  if (error) { toast(errText(error)); return false; }
+  toast('저장했어요'); if (reload) await loadTuition();
+  return true;
 }
+// 납부 표시할 때 그 달 금액을 함께 저장 (나중에 원비가 바뀌어도 그 달 매출은 그대로)
+function togglePaid(sid, on) {
+  const a = monthAmt(sid);
+  savePay(sid, on ? { paid: true, paid_on: (TU.map[sid] || {}).paid_on || kstDate(), tuition: a.tuition, shuttle: a.shuttle, other: a.other } : { paid: false, paid_on: null }, true);
+}
+function saveAmt(sid, k, v) { const a = monthAmt(sid); savePay(sid, { tuition: a.tuition, shuttle: a.shuttle, other: a.other, [k]: toInt(v) }, true); }
 
 // ============================================================
 // 학생·반
@@ -976,7 +1035,7 @@ const openGroups = new Set();
 function studentRow(s) {
   const sp = classIdsOf(s.id).filter(id => id !== s.class_id).map(id => `<span class="tag">${esc(clsName(id))}</span>`).join(' ');
   const [st, stc] = STATUS[s.status] || STATUS.active;
-  return `<tr><td><b>${esc(s.name)}</b><div class="muted">${s.login_id ? esc(s.login_id) : '아이디 없음'}</div></td><td>${sp || '<span class="muted">-</span>'}</td>
+  return `<tr><td><a href="#" onclick="showStudent('${s.id}');return false"><b>${esc(s.name)}</b></a><div class="muted">${s.login_id ? esc(s.login_id) : '아이디 없음'}</div></td><td>${sp || '<span class="muted">-</span>'}</td>
     <td>${esc(s.parent_phone) || '<span class="muted">미입력</span>'}</td><td>${esc([s.school, s.grade].filter(Boolean).join(' '))}</td>
     <td><span class="tag ${stc}">${st}</span></td>
     <td style="text-align:right;white-space:nowrap"><button class="small" onclick="editStudent('${s.id}')">수정</button>
@@ -1008,16 +1067,42 @@ async function syncClasses(sid, wanted) {
   if (add.length) { const { error } = await sb.from('student_classes').insert(add.map(class_id => ({ student_id: sid, class_id }))); if (error) throw error; }
   if (del.length) { const { error } = await sb.from('student_classes').delete().eq('student_id', sid).in('class_id', del); if (error) throw error; }
 }
+// 학생 상세 보기 (이름을 누르면)
+async function showStudent(id) {
+  const s = stu(id); if (!s.id) return;
+  const f = feeOf(id), [st] = STATUS[s.status] || STATUS.active;
+  const sp = classIdsOf(id).filter(c => c !== s.class_id).map(c => clsName(c));
+  const line = (k, v) => `<div style="display:flex;gap:12px;padding:7px 0;border-bottom:1px solid #F0F1F4"><span class="muted" style="min-width:96px">${k}</span><span style="flex:1;word-break:keep-all">${v || '<span class="muted">-</span>'}</span></div>`;
+  const total = (f.tuition || 0) + (f.shuttle || 0) + (f.other || 0);
+  const go = await modal(s.name, `
+    <h4 style="margin:0 0 4px">기본 정보</h4>
+    ${line('정규반', esc(s.class_id ? clsName(s.class_id) : ''))}${line('특강', esc(sp.join(', ')))}
+    ${line('아이디', esc(s.login_id))}${line('학교·학년', esc([s.school, s.grade].filter(Boolean).join(' ')))}
+    ${line('학부모 번호', esc(s.parent_phone))}${line('학생 번호', esc(s.student_phone))}
+    ${line('등록일', esc(s.enrolled_on))}${line('상태', st)}${line('셔틀 이용', esc(s.shuttle_note))}
+    ${canMoney() ? `<h4 style="margin:16px 0 4px">원비 (월)</h4>
+    ${line('수강비', won(f.tuition))}${line('셔틀비', won(f.shuttle))}${line('교재비·기타', won(f.other))}${line('<b>합계</b>', `<b>${won(total)}</b>`)}
+    ${line('특이사항', esc(f.note).replace(/\n/g, '<br>'))}` : ''}`,
+    [{ text: '닫기', value: false }, { text: '정보 수정', cls: 'primary', value: true }]);
+  if (go) editStudent(id);
+}
+async function saveFee(sid, f) {
+  const row = { student_id: sid, academy_id: academy.id, tuition: f.tuition || 0, shuttle: f.shuttle || 0, other: f.other || 0, note: f.note || null, updated_at: new Date().toISOString() };
+  const { error } = await sb.from('student_fees').upsert(row, { onConflict: 'student_id' });
+  if (error) throw error;
+}
 async function addStudent() {
   const name = $('stName').value.trim(), class_id = $('stClass').value || null, pin = $('stPin').value.trim();
   if (!name) return toast('이름을 입력해 주세요');
   if (!validPin(pin)) return toast('단어시험 PIN은 숫자 4자리예요');
   const row = { academy_id: academy.id, name, login_id: $('stLoginId').value.trim() || null, class_id, pin_hash: pin, parent_phone: cleanPhone($('stPhone').value) || null,
-                school: $('stSchool').value.trim() || null, grade: $('stGrade').value.trim() || null, enrolled_on: $('stEnrolled').value || null, status: 'active', active: true };
+                school: $('stSchool').value.trim() || null, grade: $('stGrade').value.trim() || null, enrolled_on: $('stEnrolled').value || null, status: 'active', active: true,
+                student_phone: cleanPhone($('stSPhone').value) || null, shuttle_note: $('stShuttle').value.trim() || null };
   const { data, error } = await sb.from('students').insert(row).select('id').single();
   if (error) return toast(errText(error));
   if (class_id) { const r = await sb.from('student_classes').insert({ student_id: data.id, class_id }); if (r.error) toast(errText(r.error)); }
-  ['stName','stLoginId','stPin','stPhone','stSchool','stGrade'].forEach(i => $(i).value = ''); $('stName').focus();
+  if (canMoney()) { try { await saveFee(data.id, { tuition: toInt($('stFee1').value), shuttle: toInt($('stFee2').value), other: toInt($('stFee3').value), note: $('stNote').value.trim() }); } catch (e) { toast(errText(e)); } }
+  ['stName','stLoginId','stPin','stPhone','stSchool','stGrade','stSPhone','stShuttle','stFee1','stFee2','stFee3','stNote'].forEach(i => $(i).value = ''); $('stName').focus();
   toast(`${name} 학생을 추가했어요`); await loadBase(); renderPeople();
 }
 async function editStudent(id) {
@@ -1034,21 +1119,30 @@ async function editStudent(id) {
       <div><label>학교</label><input id="eSchool" value="${esc(s.school)}"></div>
       <div><label>학년</label><input id="eGrade" value="${esc(s.grade)}"></div>
       <div><label>등록일</label><input id="eEnrolled" type="date" value="${s.enrolled_on || ''}"></div>
+      <div><label>학생 전화번호</label><input id="eSPhone" inputmode="tel" value="${esc(s.student_phone)}"></div>
+      <div><label>셔틀 이용 내역</label><input id="eShuttle" value="${esc(s.shuttle_note)}" placeholder="예: 월수 왕복"></div>
+      ${canMoney() ? `<div><label>수강비 (원)</label><input id="eFee1" inputmode="numeric" value="${feeOf(id).tuition || ''}"></div>
+      <div><label>셔틀비 (원)</label><input id="eFee2" inputmode="numeric" value="${feeOf(id).shuttle || ''}"></div>
+      <div><label>교재비·기타 (원)</label><input id="eFee3" inputmode="numeric" value="${feeOf(id).other || ''}"></div>` : ''}
     </div>
+    ${canMoney() ? `<label>특이사항</label><textarea id="eNote" class="full" style="min-height:70px">${esc(feeOf(id).note)}</textarea>` : ''}
     <label>특강</label>
     ${specials.length ? specials.map(c => `<label style="margin:6px 0;display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" name="eSp" value="${c.id}" style="width:20px;height:20px;min-height:auto" ${mineSp.includes(c.id) ? 'checked' : ''}> ${esc(c.name)} <span class="muted">${daysText(c.weekdays)}</span></label>`).join('') : '<p class="muted" style="margin:0">특강 반이 없어요.</p>'}
     <p class="muted">휴원·퇴원이면 출석 명단과 단어시험 로그인에서 빠져요. 기록은 남아요.</p>`,
     [{ text: '취소', value: null }, { text: '저장', cls: 'primary', value: () => ({
         name: $('eName').value.trim(), login_id: $('eLogin').value.trim() || null, class_id: $('eClass').value || null, parent_phone: cleanPhone($('ePhone').value) || null, status: $('eStatus').value,
         school: $('eSchool').value.trim() || null, grade: $('eGrade').value.trim() || null, enrolled_on: $('eEnrolled').value || null,
+        student_phone: cleanPhone($('eSPhone').value) || null, shuttle_note: $('eShuttle').value.trim() || null,
+        fee: canMoney() ? { tuition: toInt($('eFee1').value), shuttle: toInt($('eFee2').value), other: toInt($('eFee3').value), note: $('eNote').value.trim() } : null,
         sp: [...document.querySelectorAll('input[name="eSp"]:checked')].map(x => x.value) }) }]);
   if (!v) return;
   if (!v.name) return toast('이름을 입력해 주세요');
   busy(true);
   try {
-    const { sp, ...row } = v; row.active = row.status === 'active';
+    const { sp, fee, ...row } = v; row.active = row.status === 'active';
     const { error } = await sb.from('students').update(row).eq('id', id);
     if (error) throw error;
+    if (fee) await saveFee(id, fee);
     await syncClasses(id, [...new Set([...(row.class_id ? [row.class_id] : []), ...sp])]);
     toast('저장했어요');
   } catch (e) { toast(errText(e)); }
@@ -1097,7 +1191,7 @@ function mapColumns(rows, keys) {
 }
 function downloadStudentTemplate() {
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['이름','아이디','반','PIN','학부모번호','학교','학년','요일'], ['홍길동','kis26001','M2 정규반','1234','010-1234-5678','도봉초','초5','월수금'], ['김영희','kis26002','M2 정규반','0527','010-9876-5432','창동중','중1','월수금']]), '학생');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['이름','아이디','반','PIN','학부모번호','학생번호','학교','학년','요일','수강비','셔틀비','교재비·기타','셔틀이용내역','특이사항'], ['홍길동','kis26001','M2 (월수금)','1234','010-1234-5678','010-2222-3333','도봉초','초5','월수금','280000','30000','0','월수금 왕복','형제할인 5%'], ['김영희','kis26002','M2 (월수금)','0527','010-9876-5432','','창동중','중1','월수금','280000','0','0','','']]), '학생');
   XLSX.writeFile(wb, '학생등록_양식.xlsx');
 }
 let stPending = [];
@@ -1121,11 +1215,13 @@ $('stFile').onchange = async e => {
   const file = e.target.files[0]; if (!file) return;
   try {
     const rows = await readRows(file);
-    const { idx, body } = mapColumns(rows, { name: ['이름','name','학생'], loginId: ['아이디','id','로그인'], cls: ['반','class'], pin: ['pin','비밀번호','비번'], phone: ['학부모번호','학부모','전화','연락처','phone'], school: ['학교','school'], grade: ['학년','grade'], days: ['요일','day'] });
+    const { idx, body } = mapColumns(rows, { name: ['이름','name'], loginId: ['아이디','id','로그인'], cls: ['반','class'], pin: ['pin','비밀번호','비번'], sphone: ['학생번호','학생연락처','학생전화'], phone: ['학부모번호','학부모','전화','연락처','phone'], school: ['학교','school'], grade: ['학년','grade'], days: ['요일','day'],
+      fee1: ['수강비','원비'], fee2: ['셔틀비'], fee3: ['교재비·기타','교재비','기타'], shuttle: ['셔틀이용내역','셔틀이용','셔틀내역'], note: ['특이사항','특이'] });
     const col = (r, k) => idx[k] >= 0 ? (r[idx[k]] || '') : '';
     stPending = body.map(r => {
       let pin = col(r, 'pin'); if (/^\d{1,3}$/.test(pin)) pin = pin.padStart(4, '0');
-      const x = { name: col(r, 'name'), loginId: col(r, 'loginId'), cls: col(r, 'cls'), pin, phone: cleanPhone(col(r, 'phone')), school: col(r, 'school'), grade: col(r, 'grade'), days: parseDays(col(r, 'days')) };
+      const x = { name: col(r, 'name'), loginId: col(r, 'loginId'), cls: col(r, 'cls'), pin, phone: cleanPhone(col(r, 'phone')), school: col(r, 'school'), grade: col(r, 'grade'), days: parseDays(col(r, 'days')),
+                  sphone: cleanPhone(col(r, 'sphone')), shuttle: col(r, 'shuttle'), fee: { tuition: toInt(col(r, 'fee1')), shuttle: toInt(col(r, 'fee2')), other: toInt(col(r, 'fee3')), note: col(r, 'note') } };
       x.problem = !x.name ? '이름 없음' : !validPin(pin) ? 'PIN이 숫자 4자리가 아님' : '';
       return x;
     });
@@ -1137,8 +1233,10 @@ $('stFile').onchange = async e => {
     ].filter(Boolean).join('<br>');
     $('stPreview').innerHTML = `
       <p class="muted">${stPending.length}줄 중 <b>${ok.length}명</b> 등록 가능${clsNote ? '<br>' + clsNote : ''}</p>
-      <div class="scroll"><table><thead><tr><th>이름</th><th>반</th><th>PIN</th><th>학부모번호</th><th>학교·학년</th><th></th></tr></thead><tbody>
+      ${!canMoney() && stPending.some(x => x.fee.tuition || x.fee.shuttle || x.fee.other || x.fee.note) ? '<p class="msg err">원비와 특이사항은 원장·행정 선생님만 저장할 수 있어요. 지금 올리면 이 칸들은 빠져요.</p>' : ''}
+      <div class="scroll"><table><thead><tr><th>이름</th><th>반</th><th>PIN</th><th>학부모번호</th><th>학교·학년</th><th>셔틀</th>${canMoney() ? '<th style="text-align:right">원비 합계</th>' : ''}<th></th></tr></thead><tbody>
       ${stPending.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.cls) || '<span class="muted">(반 없음)</span>'}</td><td>${x.problem ? esc(x.pin) : '••••'}</td><td>${esc(x.phone)}</td><td>${esc([x.school, x.grade].filter(Boolean).join(' '))}</td>
+        <td>${esc(x.shuttle)}</td>${canMoney() ? `<td style="text-align:right;white-space:nowrap">${won(x.fee.tuition + x.fee.shuttle + x.fee.other)}</td>` : ''}
         <td>${x.problem ? `<span class="tag bad">${x.problem}</span>` : '<span class="tag ok">OK</span>'}</td></tr>`).join('')}
       </tbody></table></div>
       <div class="row" style="margin-top:10px"><button class="primary grow" onclick="saveStudents()" ${ok.length ? '' : 'disabled'}>${ok.length}명 등록하기</button><button onclick="clearStPreview()">취소</button></div>`;
@@ -1164,8 +1262,14 @@ async function saveStudents() {
     }
     const map = Object.fromEntries((cl || []).map(c => [normName(c.name), c.id]));
     const { data, error } = await sb.from('students').insert(ok.map(x => ({ academy_id: academy.id, class_id: map[normName(x.cls)] || null, name: x.name, login_id: x.loginId || null, pin_hash: x.pin,
-      parent_phone: x.phone || null, school: x.school || null, grade: x.grade || null, enrolled_on: kstDate(), status: 'active', active: true }))).select('id,class_id');
+      parent_phone: x.phone || null, school: x.school || null, grade: x.grade || null, enrolled_on: kstDate(), status: 'active', active: true,
+      student_phone: x.sphone || null, shuttle_note: x.shuttle || null }))).select('id,class_id');
     if (error) throw error;
+    if (canMoney()) {                        // 넣은 순서대로 돌아온 학생 id에 원비 연결
+      const fees = (data || []).map((s, i) => ({ student_id: s.id, academy_id: academy.id, tuition: ok[i].fee.tuition, shuttle: ok[i].fee.shuttle, other: ok[i].fee.other, note: ok[i].fee.note || null }))
+        .filter(f => f.tuition || f.shuttle || f.other || f.note);
+      if (fees.length) { const r = await sb.from('student_fees').upsert(fees, { onConflict: 'student_id' }); if (r.error) throw r.error; }
+    }
     const links = (data || []).filter(s => s.class_id).map(s => ({ student_id: s.id, class_id: s.class_id }));
     if (links.length) { const r = await sb.from('student_classes').insert(links); if (r.error) throw r.error; }
     toast(`${ok.length}명을 등록했어요`); clearStPreview(); $('stImport').classList.add('hidden'); await loadBase(); renderPeople();
@@ -1188,14 +1292,14 @@ async function loadSettings() {
       <td style="text-align:right;white-space:nowrap"><button class="small" onclick="toggleKiosk('${k.id}',${!k.active})">${k.active ? '사용 중지' : '다시 사용'}</button> <button class="small danger" onclick="deleteKiosk('${k.id}')">삭제</button></td></tr>`).join('')
     || '<tr><td colspan="4" class="muted">등록된 태블릿이 없어요.</td></tr>';
   const st = { approved: ['승인됨', 'ok'], pending: ['승인 대기', 'red'], rejected: ['거절', 'bad'] };
-  $('teacherRows').innerHTML = S.teachers.map(t => { const [l, c] = st[t.status] || [t.status, '']; return `<tr><td><b>${esc(t.name)}</b></td><td class="muted">${esc(t.email)}</td>
-      <td>${t.role === 'owner' ? '원장' : '선생님'}</td><td><span class="tag ${c}">${l}</span></td>
-      <td style="text-align:right;white-space:nowrap">${t.role === 'owner'
-        ? (t.id === me.id ? '<span class="muted">나</span>' : `<button class="small" onclick="setRole('${t.id}','teacher')">선생님으로 변경</button>`)
+  $('teacherRows').innerHTML = S.teachers.map(t => { const [l, c] = st[t.status] || [t.status, '']; const rl = roleOf(t);
+    const roleSel = `<select onchange="setRole('${t.id}',this.value,this)" data-was="${rl}" style="min-height:34px">${['owner','office','teacher'].map(k => `<option value="${k}" ${k === rl ? 'selected' : ''}>${ROLE_NAME[k]}</option>`).join('')}</select>`;
+    return `<tr><td><b>${esc(t.name)}</b></td><td class="muted">${esc(t.email)}</td>
+      <td>${t.id === me.id || t.status !== 'approved' ? ROLE_NAME[rl] : roleSel}</td><td><span class="tag ${c}">${l}</span></td>
+      <td style="text-align:right;white-space:nowrap">${t.id === me.id ? '<span class="muted">나</span>'
         : `${t.status !== 'approved' ? `<button class="small primary" onclick="setTeacher('${t.id}','approved')">승인</button>` : ''}
         ${t.status === 'pending' ? `<button class="small" onclick="setTeacher('${t.id}','rejected')">거절</button>` : ''}
-        ${t.status === 'approved' ? `<button class="small" onclick="setRole('${t.id}','owner')">원장으로 지정</button>` : ''}
-        <button class="small danger" onclick="removeTeacher('${t.id}')">삭제</button>`}</td></tr>`; }).join('');
+        ${t.role !== 'owner' ? `<button class="small danger" onclick="removeTeacher('${t.id}')">삭제</button>` : ''}`}</td></tr>`; }).join('');
 }
 async function saveClose() {
   const v = $('setClose').value; if (!v) return toast('시각을 입력해 주세요');
@@ -1254,7 +1358,8 @@ async function deleteAllStudents() {
 }
 function togglePanel2(id) { $(id).classList.toggle('hidden'); if (!$(id).classList.contains('hidden')) $('tName').focus(); }
 async function createTeacher() {
-  const body = { name: $('tName').value.trim(), email: $('tEmail').value.trim(), password: $('tPw').value, role: $('tRole').value };
+  const want = $('tRole').value;
+  const body = { name: $('tName').value.trim(), email: $('tEmail').value.trim(), password: $('tPw').value, role: want === 'owner' ? 'owner' : 'teacher' };
   if (!body.name) return toast('이름을 입력해 주세요');
   if (!body.email) return toast('이메일을 입력해 주세요');
   if (body.password.length < 6) return toast('임시 비밀번호는 6자 이상이어야 해요');
@@ -1268,20 +1373,26 @@ async function createTeacher() {
       throw new Error(m);
     }
     if (data && data.error) throw new Error(data.error);
-    await modal('계정을 만들었어요', `<p style="margin:0;line-height:1.8"><b>${esc(body.name)}</b> ${body.role === 'owner' ? '원장' : '선생님'} 계정이에요. 아래 내용을 전해 주세요.<br>
+    if (want === 'office') {                 // 교사로 만든 뒤 행정으로 바꿈
+      await loadBase();
+      const nt = S.teachers.find(x => (x.email || '').toLowerCase() === body.email.toLowerCase());
+      const r = nt ? await sb.rpc('set_teacher_role', { p_teacher_id: nt.id, p_role: 'office' }) : { error: { message: '새 계정을 찾지 못했어요' } };
+      if (r.error) toast('계정은 만들었지만 행정 지정은 못 했어요. 선생님 목록에서 역할을 바꿔 주세요.');
+    }
+    await modal('계정을 만들었어요', `<p style="margin:0;line-height:1.8"><b>${esc(body.name)}</b> ${ROLE_NAME[want]} 계정이에요. 아래 내용을 전해 주세요.<br>
       주소: <b>${esc(location.origin + location.pathname)}</b><br>아이디: <b>${esc(body.email)}</b><br>임시 비밀번호: <b>${esc(body.password)}</b></p>`, [{ text: '확인', cls: 'primary', value: true }]);
     ['tName','tEmail','tPw'].forEach(i => $(i).value = ''); $('tForm').classList.add('hidden');
     loadSettings();
   } catch (e) { toast(errText(e)); }
   finally { $('tBtn').disabled = false; }
 }
-async function setRole(id, role) {
+async function setRole(id, role, sel) {
   const t = S.teachers.find(x => x.id === id) || {};
-  const ok = await confirmBox(role === 'owner' ? '원장으로 지정' : '선생님으로 변경',
-    role === 'owner' ? `<b>${esc(t.name)}</b>님을 원장으로 지정할까요? 원장은 설정, 태블릿, 선생님 관리, 학생 전체 삭제를 할 수 있어요.` : `<b>${esc(t.name)}</b>님을 선생님으로 바꿀까요?`, '변경');
-  if (!ok) return;
+  const desc = { owner: '원장은 설정, 태블릿, 선생님 관리, 학생 전체 삭제와 수강료·매출을 모두 쓸 수 있어요.', office: '행정은 출석·학생 관리에 더해 수강료·원비·매출을 볼 수 있어요.', teacher: '교사는 수강료·원비·매출을 볼 수 없어요.' };
+  const ok = await confirmBox(`${ROLE_NAME[role]}(으)로 변경`, `<b>${esc(t.name)}</b>님을 <b>${ROLE_NAME[role]}</b>(으)로 바꿀까요?<br>${desc[role]}`, '변경');
+  if (!ok) { if (sel) sel.value = sel.dataset.was; return; }
   const { error } = await sb.rpc('set_teacher_role', { p_teacher_id: id, p_role: role });
-  if (error) return toast(/function.*does not exist|Could not find/i.test(error.message) ? '역할 변경 기능이 아직 서버에 설치되지 않았어요' : errText(error));
+  if (error) { if (sel) sel.value = sel.dataset.was; return toast(/function.*does not exist|Could not find|invalid role/i.test(error.message) ? '역할 변경 기능이 아직 서버에 설치되지 않았어요 (07 SQL 실행 필요)' : errText(error)); }
   toast('역할을 바꿨어요'); loadSettings();
 }
 async function changePassword() {
