@@ -63,6 +63,7 @@
   .item:last-child{border-bottom:0}
   .item .d{font-weight:700}
   .tag{display:inline-block;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}
+  .tag.warn{background:#FFF4E5;color:#B54708}
   .tag.ok{background:var(--ok-soft);color:var(--ok)} .tag.bad{background:var(--bad-soft);color:var(--bad)} .tag.gray{background:#EEF0F4;color:#3C4252}
   .notice{padding:14px 0;border-bottom:1px solid #F0F1F4}
   .notice:last-child{border-bottom:0}
@@ -120,6 +121,11 @@
       <div class="card"><h3>보강 일정</h3><div id="mkList"></div></div>
     </section>
 
+    <section id="tab-perf" class="hidden">
+      <div class="mon"><button onclick="moveMonth(-1)" aria-label="이전 달">‹</button><b class="monLabel2"></b><button onclick="moveMonth(1)" aria-label="다음 달">›</button></div>
+      <div id="perfList"></div>
+    </section>
+
     <section id="tab-test" class="hidden">
       <div class="card"><h3>단어시험 <span class="muted">(외부교재)</span></h3>
         <p class="muted" style="margin-top:-6px">정규수업 학습은 루체테어학원 실시간 학습앱에서 확인해 주세요.</p>
@@ -133,6 +139,7 @@
   <nav>
     <button data-tab="att" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>출결</button>
     <button data-tab="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg>보강</button>
+    <button data-tab="perf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>수행</button>
     <button data-tab="test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2zM4 19a2 2 0 0 1 2-2h12"/></svg>단어시험</button>
     <button data-tab="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>공지</button>
   </nav>
@@ -262,6 +269,24 @@ function render() {
       <div class="muted">${dateK(x.missed_on)} 결석분</div></div>
       <div style="text-align:right">${x.done ? '<span class="tag ok">보강 완료</span>' : x.scheduled_at ? `<span class="tag gray">${dtK(x.scheduled_at)}</span>` : '<span class="tag bad">일정 조율 중</span>'}</div></div>`).join('')
     : '<div class="empty">보강 일정이 없어요.</div>';
+
+  // 수행 기록: 항목별로 묶어서, 통과 못 한 기록은 빨간색, 재시로 통과하면 주황색
+  document.querySelectorAll('.monLabel2').forEach(e => e.textContent = `${y}년 ${m}월`);
+  const pf = (D.perf || []).filter(x => x.student_id === kid);
+  const groups = [];
+  pf.forEach(x => { const k = x.class + '|' + x.item; let g = groups.find(g => g.k === k); if (!g) groups.push(g = { k, x, rows: [] }); g.rows.push(x); });
+  const st = (x) => { const v = String(x.value || '').trim(); if (!v) return ''; if (/결석/.test(v)) return 'gray';
+    if (x.kind === 'check') return /^(x|미완|미제출|안함)$/i.test(v) ? 'bad' : 'ok';
+    const n = v.split('/').map(parseFloat).filter(isFinite); if (!n.length || x.pass == null) return 'plain';
+    return n[0] >= x.pass ? 'ok' : n.slice(1).some(k => k >= x.pass) ? 'rp' : 'bad'; };
+  const pass = x => x.pass == null ? '' : x.of ? `통과 ${+x.pass}/${+x.of}` : `통과 ${+x.pass}점`;
+  const md2 = d => { const t = new Date(d + 'T00:00:00'); return `${t.getMonth() + 1}/${t.getDate()}(${'일월화수목금토'[t.getDay()]})`; };
+  $('perfList').innerHTML = groups.length ? groups.map(g => `<div class="card"><h3 style="margin-bottom:4px">${esc(g.x.item)}</h3>
+      <div class="muted" style="margin-bottom:6px">${esc(g.x.class)}${pass(g.x) ? ' · ' + pass(g.x) : ''}</div>
+      ${g.rows.map(x => { const c = st(x); const rt = x.reretest_on ? `<div class="muted" style="color:var(--bad)">재재시험 ${md2(x.reretest_on)}</div>` : x.retest_on ? `<div class="muted" style="color:var(--bad)">재시험 ${md2(x.retest_on)}</div>` : '';
+        return `<div class="item"><div><div class="d">${esc(x.session)}</div>${x.held_on ? `<div class="muted">${md2(x.held_on)}</div>` : ''}</div>
+          <div style="text-align:right">${x.value ? `<span class="tag ${c === 'ok' ? 'ok' : c === 'bad' ? 'bad' : c === 'rp' ? 'warn' : 'gray'}">${esc(x.value)}</span>` : '<span class="muted">-</span>'}${rt}</div></div>`; }).join('')}</div>`).join('')
+    : '<div class="card"><div class="empty">이 달의 수행 기록이 없어요.</div></div>';
 
   // 단어시험 (외부교재)
   const ts = D.tests.filter(x => x.student_id === kid);

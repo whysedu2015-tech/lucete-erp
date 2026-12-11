@@ -1,5 +1,5 @@
 // 학부모 앱 푸시 알림 보내기 (Supabase Edge Function: send-push)
-// Database Webhook이 attendance(추가·수정), notices(추가) 변경을 알려 주면
+// Database Webhook이 attendance(추가·수정), notices(추가), perf_records(재시 날짜) 변경을 알려 주면
 // 해당 학부모(또는 학원 전체)의 휴대폰으로 푸시 알림을 보내요.
 //
 // 필요한 Secrets (Edge Functions > Secrets):
@@ -10,6 +10,7 @@ import webpush from 'npm:web-push@3';
 
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'Content-Type': 'application/json' } });
 const digits = (p: string | null) => String(p || '').replace(/\D/g, '');
+const ymdK = (d: string) => { const t = new Date(d + 'T00:00:00Z'); return `${t.getUTCMonth() + 1}/${t.getUTCDate()}(${'일월화수목금토'[t.getUTCDay()]})`; };
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false });
 
 Deno.serve(async (req) => {
@@ -50,6 +51,20 @@ Deno.serve(async (req) => {
     body = kind === 'in' ? `${s.name} 학생이 ${hm(r.check_in_at)}에 등원했어요.`
          : kind === 'out' ? `${s.name} 학생이 ${hm(r.check_out_at)}에 하원했어요.`
          : `${s.name} 학생이 오늘 ${cls ? cls + ' ' : ''}수업에 결석했어요.`;
+  } else if (table === 'perf_records' && r) {
+    // 재시·재재시 날짜가 새로 정해지거나 바뀌었을 때만 알림
+    let which = '', day = '';
+    if (r.reretest_on && r.reretest_on !== o?.reretest_on) { which = '재재시험'; day = r.reretest_on; }
+    else if (r.retest_on && r.retest_on !== o?.retest_on) { which = '재시험'; day = r.retest_on; }
+    if (!which) return json({ skip: 'no retest date' });
+    const { data: s } = await db.from('students').select('name, parent_phone, academy_id').eq('id', r.student_id).maybeSingle();
+    if (!s) return json({ skip: 'no student' });
+    academyId = s.academy_id; phone = digits(s.parent_phone);
+    if (phone.length < 4) return json({ skip: 'no phone' });
+    const { data: ses } = await db.from('perf_sessions').select('label, item_id').eq('id', r.session_id).maybeSingle();
+    let item = '';
+    if (ses) { const { data: it } = await db.from('perf_items').select('name').eq('id', ses.item_id).maybeSingle(); item = it?.name || ''; }
+    body = `${s.name} 학생 ${item}${ses?.label ? `(${ses.label})` : ''} ${which}이 있어요 · ${ymdK(day)}`;
   } else if (table === 'notices' && type === 'INSERT' && r) {
     academyId = r.academy_id;
     body = `[공지] ${r.title}`;
