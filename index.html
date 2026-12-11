@@ -141,6 +141,9 @@
   details.grp > summary::before{content:'▸';color:var(--sub);width:12px}
   details.grp[open] > summary::before{content:'▾'}
   details.grp table{border-top:1px solid #ECEDF1}
+  .dayhead{display:flex;align-items:baseline;gap:10px;margin:18px 2px 8px;font-size:16px;font-weight:800;color:var(--navy,#1B2340)}
+  .dayhead:first-child{margin-top:0} .dayhead .muted{font-weight:500;font-size:13px}
+  details.grp > summary .grow{flex:1}
   .mk-o{color:var(--ok);font-weight:900} .mk-x{color:var(--bad);font-weight:900}
 
   /* 공통: 로딩, 토스트, 모달 */
@@ -473,6 +476,13 @@ const cls = id => S.classes.find(c => c.id === id);
 const clsName = id => (cls(id) || {}).name || '반 없음';
 const tName = id => (S.teachers.find(t => t.id === id) || {}).name || '';
 const daysText = arr => (arr && arr.length) ? [...arr].sort((a,b)=>((a+6)%7)-((b+6)%7)).map(d => DAY[d]).join('·') : '요일 없음';
+// 반 묶음들을 수업 요일별로 다시 묶음 (월~금 → 월수금 → 월수 → 화목금 → 화목 …, 반 없음은 맨 끝)
+function byDays(groups) {
+  const mon = d => (d + 6) % 7, key = g => { const c = cls(g.id); return c && (c.weekdays || []).length ? [...c.weekdays].sort((a, b) => mon(a) - mon(b)) : null; };
+  const map = new Map();
+  groups.forEach(g => { const k = key(g), id = k ? k.join(',') : 'none'; if (!map.has(id)) map.set(id, { k, title: k ? k.map(d => DAY[d]).join('') : (g.id === 'none' ? '반 없음' : '요일 없음'), groups: [] }); map.get(id).groups.push(g); });
+  return [...map.values()].sort((a, b) => !a.k ? 1 : !b.k ? -1 : mon(a.k[0]) - mon(b.k[0]) || b.k.length - a.k.length || a.title.localeCompare(b.title));
+}
 const activeStudents = () => S.students.filter(s => s.status === 'active' && s.active);
 
 function show(view) {
@@ -966,12 +976,14 @@ function renderTuition() {
   const groups = S.classes.filter(c => c.kind !== 'special').map(c => ({ id: c.id, title: c.name, list: shown.filter(s => s.class_id === c.id) }));
   groups.push({ id: 'none', title: '정규반 없음', list: shown.filter(s => !s.class_id || !cls(s.class_id) || cls(s.class_id).kind === 'special') });
   const vis = groups.filter(g => g.list.length);
-  $('tuitionList').innerHTML = vis.length ? vis.map(g => {
+  const oneT = g => {
     const pd = g.list.filter(s => TU.map[s.id] && TU.map[s.id].paid), up = g.list.filter(s => !(TU.map[s.id] && TU.map[s.id].paid));
     return `<details class="grp" data-g="${g.id}" ${q || tuOpen.has(g.id) ? 'open' : ''}>
       <summary><b>${esc(g.title)}</b><span class="muted">${g.list.length}명 · 납부 ${pd.length}명 <span style="color:var(--ok);font-weight:700">${won(sum(pd))}</span>${up.length ? ` · 미납 ${up.length}명 <span style="color:var(--bad);font-weight:700">${won(sum(up))}</span>` : ' · 미납 없음'}</span></summary>
       <div class="scroll"><table><thead><tr><th>학생</th><th style="text-align:right">수강비</th><th style="text-align:right">셔틀비</th><th style="text-align:right">교재·기타</th><th style="text-align:right">합계</th><th>납부</th><th>납부일</th><th>메모</th></tr></thead>
-      <tbody>${g.list.map(rowOf).join('')}</tbody></table></div></details>`; }).join('')
+      <tbody>${g.list.map(rowOf).join('')}</tbody></table></div></details>`; };
+  $('tuitionList').innerHTML = vis.length ? byDays(vis).map(d => { const all = d.groups.flatMap(g => g.list), up = all.filter(s => !(TU.map[s.id] && TU.map[s.id].paid));
+      return `<div class="dayhead">${esc(d.title)}<span class="muted">${all.length}명 · 받은 금액 ${won(sum(all) - sum(up))}${up.length ? ` · 미납 ${won(sum(up))}` : ''}</span></div>${d.groups.map(oneT).join('')}`; }).join('')
     : `<p class="muted">${only ? '미납 학생이 없어요.' : '재원생이 없어요.'}</p>`;
   document.querySelectorAll('#tuitionList details.grp').forEach(d => d.addEventListener('toggle', () => { if (!q) d.open ? tuOpen.add(d.dataset.g) : tuOpen.delete(d.dataset.g); }));
 }
@@ -1081,12 +1093,13 @@ function renderStudents() {
   const groups = S.classes.filter(c => c.kind !== 'special').map(c => ({ id: c.id, title: c.name, sub: daysText(c.weekdays), list: list.filter(s => s.class_id === c.id) }));
   groups.push({ id: 'none', title: '정규반 없음', sub: '', list: list.filter(s => !s.class_id || !cls(s.class_id) || cls(s.class_id).kind === 'special') });
   const shown = groups.filter(g => g.list.length);
-  $('studentGroups').innerHTML = shown.length ? shown.map(g => `
+  const one = g => `
     <details class="grp" data-g="${g.id}" ${q || openGroups.has(g.id) ? 'open' : ''}>
-      <summary><b>${esc(g.title)}</b><span class="muted">${g.list.length}명${g.sub ? ' · ' + g.sub : ''}</span></summary>
+      <summary><b>${esc(g.title)}</b><span class="muted grow">${g.list.length}명${g.sub ? ' · ' + g.sub : ''}</span>${g.id !== 'none' ? `<button class="small" onclick="event.preventDefault();event.stopPropagation();editClass('${g.id}')">반 수정</button>` : ''}</summary>
       <div class="scroll"><table><thead><tr><th>이름</th><th>특강</th><th>학부모 번호</th><th>학교·학년</th><th>상태</th><th></th></tr></thead>
       <tbody>${g.list.map(studentRow).join('')}</tbody></table></div>
-    </details>`).join('') : '<p class="muted">학생이 없어요.</p>';
+    </details>`;
+  $('studentGroups').innerHTML = shown.length ? byDays(shown).map(d => `<div class="dayhead">${esc(d.title)}<span class="muted">${d.groups.length}개 반 · ${d.groups.reduce((t, g) => t + g.list.length, 0)}명</span></div>${d.groups.map(one).join('')}`).join('') : '<p class="muted">학생이 없어요.</p>';
   document.querySelectorAll('#studentGroups details.grp').forEach(d => d.addEventListener('toggle', () => { if (!q) d.open ? openGroups.add(d.dataset.g) : openGroups.delete(d.dataset.g); }));
 }
 function foldAll(open) {
