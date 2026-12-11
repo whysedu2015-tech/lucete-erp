@@ -291,6 +291,7 @@
         <div class="side-col">
           <div class="card">
             <h3>새 상담 기록</h3>
+            <label for="cClass">반</label><select id="cClass" class="full"></select>
             <label for="cStudent">학생</label><select id="cStudent" class="full"></select>
             <label for="cDate">날짜</label><input id="cDate" type="date" class="full">
             <label for="cContent">내용</label><textarea id="cContent" class="full" placeholder="상담 내용을 적어 주세요"></textarea>
@@ -299,7 +300,7 @@
         </div>
         <div class="main-col">
           <div class="card">
-            <div class="row" style="margin-bottom:12px"><h3 style="margin:0" class="grow">기록</h3><select id="cFilter"></select></div>
+            <div class="row" style="margin-bottom:12px"><h3 style="margin:0" class="grow">기록</h3><select id="cFClass"></select><select id="cFilter"></select></div>
             <div id="noteList"></div>
           </div>
         </div>
@@ -857,19 +858,34 @@ async function saveMakeup(id, patch, reload) {
 // ============================================================
 // 상담
 // ============================================================
+// 반별 학생: 반을 고르면 그 반 학생만 (특강 포함), 'none'은 반이 없는 학생
+const counselStudents = cid => !cid ? activeStudents() : cid === 'none' ? activeStudents().filter(x => !classIdsOf(x.id).length) : studentsOfClass(cid);
+const classOptsAll = first => `<option value="">${first}</option>` + S.classes.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('') + '<option value="none">(반 없는 학생)</option>';
+function fillCounselStudents(selId, cid, first) {
+  const keep = $(selId).value, list = counselStudents(cid);
+  $(selId).innerHTML = `<option value="">${first}</option>` + list.map(s => `<option value="${s.id}">${esc(s.name)}${cid ? '' : ` (${esc(clsName(s.class_id))})`}</option>`).join('');
+  if (list.some(s => s.id === keep)) $(selId).value = keep;
+}
 function initCounsel() {
-  const opts = activeStudents().map(s => `<option value="${s.id}">${esc(s.name)} (${esc(clsName(s.class_id))})</option>`).join('');
-  const k1 = $('cStudent').value, k2 = $('cFilter').value;
-  $('cStudent').innerHTML = '<option value="">학생을 고르세요</option>' + opts;
-  $('cFilter').innerHTML = '<option value="">최근 기록 전체</option>' + opts;
-  $('cStudent').value = k1; $('cFilter').value = k2;
+  const k1 = $('cClass').value, k2 = $('cFClass').value;
+  $('cClass').innerHTML = classOptsAll('반을 고르세요'); $('cClass').value = k1;
+  $('cFClass').innerHTML = classOptsAll('전체 반'); $('cFClass').value = k2;
+  fillCounselStudents('cStudent', $('cClass').value, $('cClass').value ? '학생을 고르세요' : '먼저 반을 고르세요');
+  fillCounselStudents('cFilter', $('cFClass').value, $('cFClass').value ? '이 반 학생 전체' : '최근 기록 전체');
   if (!$('cDate').value) $('cDate').value = kstDate();
   loadNotes();
 }
+$('cClass').onchange = () => fillCounselStudents('cStudent', $('cClass').value, $('cClass').value ? '학생을 고르세요' : '먼저 반을 고르세요');
+$('cFClass').onchange = () => { fillCounselStudents('cFilter', $('cFClass').value, $('cFClass').value ? '이 반 학생 전체' : '최근 기록 전체'); $('cFilter').value = ''; loadNotes(); };
 $('cFilter').onchange = () => loadNotes();
 async function loadNotes() {
   let q = sb.from('counseling_notes').select('*').order('noted_on', { ascending: false }).order('created_at', { ascending: false }).limit(100);
   if ($('cFilter').value) q = q.eq('student_id', $('cFilter').value);
+  else if ($('cFClass').value) {
+    const ids = counselStudents($('cFClass').value).map(x => x.id);
+    if (!ids.length) { $('noteList').innerHTML = '<p class="muted">이 반에 학생이 없어요.</p>'; return; }
+    q = q.in('student_id', ids);
+  }
   const { data, error } = await q;
   if (error) return toast(errText(error));
   $('noteList').innerHTML = (data || []).map(n => `<div style="padding:14px 0;border-bottom:1px solid #ECEDF1">
