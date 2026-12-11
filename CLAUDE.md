@@ -24,3 +24,4 @@
 - 기존 voca-test 표는 지우거나 바꾸지 않고, 칸·표 추가만 한다.
 - 색: 남색 #1B2340, 루체테 빨강 #D7141C
 - 역할: 원장(role=owner) · 행정(role=teacher + is_office) · 교사. 원비·수강료·매출·특이사항은 원장·행정만 (`can_see_money()`, `student_fees` 표)
+- 수행 기록 기본틀은 전국 공통(본부 학원 R9WWGY, `academies.is_hq`, `perf_templates.is_global`). 본부 원장만 고치고, 캠퍼스는 반·월별 항목만 고친다.
