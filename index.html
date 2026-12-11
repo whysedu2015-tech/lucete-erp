@@ -317,7 +317,8 @@
       <div class="card">
         <div class="row" style="margin-bottom:10px"><h3 class="grow" style="margin:0">학생별 수강료</h3>
           <input id="tSearch" placeholder="이름 검색">
-          <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="tUnpaidOnly" style="min-height:auto"> 미납만 보기</label></div>
+          <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="tUnpaidOnly" style="min-height:auto"> 미납만 보기</label>
+          <button class="small" onclick="foldTuition(true)">모두 펼치기</button><button class="small" onclick="foldTuition(false)">모두 접기</button></div>
         <p class="muted" style="margin-top:0">금액은 학생의 월 원비로 자동으로 들어가요. 이번 달만 다르면 칸의 금액을 고치면 그 달에만 적용돼요.</p>
         <div class="scroll" id="tuitionList"></div></div>
     </section>
@@ -955,15 +956,27 @@ function renderTuition() {
   const q = $('tSearch').value.trim(), only = $('tUnpaidOnly').checked;
   const shown = (only ? unpaidL : list).filter(s => !q || s.name.includes(q));
   const num = (sid, k, v) => `<input inputmode="numeric" style="width:96px;text-align:right" value="${(v || 0).toLocaleString('ko-KR')}" onfocus="this.value=this.value.replace(/,/g,'')" onchange="saveAmt('${sid}','${k}',this.value)">`;
-  $('tuitionList').innerHTML = shown.length ? `<table><thead><tr><th>학생</th><th>정규반</th><th style="text-align:right">수강비</th><th style="text-align:right">셔틀비</th><th style="text-align:right">교재·기타</th><th style="text-align:right">합계</th><th>납부</th><th>납부일</th><th>메모</th></tr></thead><tbody>
-    ${shown.map(s => { const r = TU.map[s.id] || {}, a = monthAmt(s.id); return `<tr><td><a href="#" onclick="showStudent('${s.id}');return false"><b>${esc(s.name)}</b></a></td><td>${esc(clsName(s.class_id))}</td>
+  const rowOf = s => { const r = TU.map[s.id] || {}, a = monthAmt(s.id); return `<tr><td><a href="#" onclick="showStudent('${s.id}');return false"><b>${esc(s.name)}</b></a></td>
       <td style="text-align:right">${num(s.id, 'tuition', a.tuition)}</td><td style="text-align:right">${num(s.id, 'shuttle', a.shuttle)}</td><td style="text-align:right">${num(s.id, 'other', a.other)}</td>
       <td style="text-align:right;font-weight:700;white-space:nowrap">${won(a.total)}</td>
       <td><label style="margin:0;display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" style="width:22px;height:22px;min-height:auto" ${r.paid ? 'checked' : ''} onchange="togglePaid('${s.id}',this.checked)"> ${r.paid ? '<span class="tag ok">납부</span>' : '<span class="tag bad">미납</span>'}</label></td>
       <td><input type="date" value="${r.paid_on || ''}" onchange="savePay('${s.id}',{paid_on:this.value||null})"></td>
-      <td><input value="${esc(r.memo)}" placeholder="메모" onchange="savePay('${s.id}',{memo:this.value})"></td></tr>`; }).join('')}
-    </tbody></table>` : `<p class="muted">${only ? '미납 학생이 없어요.' : '재원생이 없어요.'}</p>`;
+      <td><input value="${esc(r.memo)}" placeholder="메모" onchange="savePay('${s.id}',{memo:this.value})"></td></tr>`; };
+  // 정규반별로 묶기 (학생·반 화면과 같은 순서), 정규반 없는 학생은 맨 아래
+  const groups = S.classes.filter(c => c.kind !== 'special').map(c => ({ id: c.id, title: c.name, list: shown.filter(s => s.class_id === c.id) }));
+  groups.push({ id: 'none', title: '정규반 없음', list: shown.filter(s => !s.class_id || !cls(s.class_id) || cls(s.class_id).kind === 'special') });
+  const vis = groups.filter(g => g.list.length);
+  $('tuitionList').innerHTML = vis.length ? vis.map(g => {
+    const pd = g.list.filter(s => TU.map[s.id] && TU.map[s.id].paid), up = g.list.filter(s => !(TU.map[s.id] && TU.map[s.id].paid));
+    return `<details class="grp" data-g="${g.id}" ${q || tuOpen.has(g.id) ? 'open' : ''}>
+      <summary><b>${esc(g.title)}</b><span class="muted">${g.list.length}명 · 납부 ${pd.length}명 <span style="color:var(--ok);font-weight:700">${won(sum(pd))}</span>${up.length ? ` · 미납 ${up.length}명 <span style="color:var(--bad);font-weight:700">${won(sum(up))}</span>` : ' · 미납 없음'}</span></summary>
+      <div class="scroll"><table><thead><tr><th>학생</th><th style="text-align:right">수강비</th><th style="text-align:right">셔틀비</th><th style="text-align:right">교재·기타</th><th style="text-align:right">합계</th><th>납부</th><th>납부일</th><th>메모</th></tr></thead>
+      <tbody>${g.list.map(rowOf).join('')}</tbody></table></div></details>`; }).join('')
+    : `<p class="muted">${only ? '미납 학생이 없어요.' : '재원생이 없어요.'}</p>`;
+  document.querySelectorAll('#tuitionList details.grp').forEach(d => d.addEventListener('toggle', () => { if (!q) d.open ? tuOpen.add(d.dataset.g) : tuOpen.delete(d.dataset.g); }));
 }
+const tuOpen = new Set();
+function foldTuition(open) { document.querySelectorAll('#tuitionList details.grp').forEach(d => { d.open = open; }); }
 async function savePay(sid, patch, reload) {
   const row = { academy_id: academy.id, student_id: sid, billing_month: $('tMonth').value + '-01', ...patch };
   const { error } = await sb.from('tuition_payments').upsert(row, { onConflict: 'student_id,billing_month' });
