@@ -1,12 +1,11 @@
--- 삼송캠퍼스 수행 기록 기본틀 (12월 엑셀에서 뽑은 반별 항목)
+-- 삼송캠퍼스(학원 코드 MYM9VK) 수행 기록 기본틀 (12월 엑셀에서 뽑은 반별 항목)
 begin;
 
 do $$
-declare v_ac uuid; v_t uuid; v_n int;
+declare v_ac uuid; v_t uuid;
 begin
-  select count(*) into v_n from public.academies where name like '%삼송%';
-  if v_n <> 1 then raise exception '삼송 학원을 하나로 찾지 못했어요 (%개)', v_n; end if;
-  select id into v_ac from public.academies where name like '%삼송%';
+  select id into v_ac from public.academies where code = 'MYM9VK';
+  if v_ac is null then raise exception '학원 코드 MYM9VK를 찾지 못했어요'; end if;
 
   if not exists (select 1 from public.perf_templates where academy_id = v_ac and name = 'Seed') then
     insert into public.perf_templates (academy_id, name, match, sort) values (v_ac, 'Seed', 'Seed', 0) returning id into v_t;
