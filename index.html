@@ -253,7 +253,7 @@
     <button data-tab="today" class="on">오늘 출석</button>
     <button data-tab="monthly">월간 출석부</button>
     <button data-tab="makeup">보강</button>
-    <button data-tab="counsel">상담</button>
+    <button data-tab="counsel" id="tabCounsel">상담</button>
     <button data-tab="perf">수행 기록</button>
     <button data-tab="tuition" class="money-only">수강료</button>
     <button data-tab="notice">공지</button>
@@ -300,6 +300,7 @@
     <!-- 상담 -->
     <section id="tab-counsel" class="hidden">
       <div class="page-head"><h2>상담 기록</h2></div>
+      <div class="card" id="dueCard"></div>
       <div class="two">
         <div class="side-col">
           <div class="card">
@@ -642,6 +643,7 @@ async function loadBase() {
   S.classes = r[0].data || []; S.students = r[1].data || []; S.sc = r[2].data || []; S.teachers = r[3].data || [];
   settings = r[4].data || { close_time: '22:00:00' };
   S.fees = Object.fromEntries((r[5].data || []).map(f => [f.student_id, f]));
+  await loadCounselDue();
   const pt = await sb.from('perf_templates').select('*').order('sort').order('name');
   if (!pt.error) PF.tpls = pt.data || [];
   const pend = S.teachers.filter(t => t.status === 'pending').length;
@@ -796,6 +798,7 @@ async function renderTodaySide() {
   const unpaid = activeStudents().filter(s => !paid.has(s.id));
   const mk = m.data || [];
   $('todaySide').innerHTML = `
+    ${dueSideCard()}
     <div class="side-card alert"><h3>연속 결석 경고</h3>
       ${streak.length ? streak.slice(0, 8).map(x => `<div class="side-item"><span><b>${esc(stu(x.sid).name)}</b> <span class="muted">${esc(clsName(stu(x.sid).class_id))}</span></span><span style="color:var(--bad);font-weight:700">${x.n}회 연속</span></div>`).join('') : '<div class="muted">연속 결석한 학생이 없어요.</div>'}
       ${streak.length ? '<button class="small full" style="margin-top:10px" onclick="openTab(\'counsel\')">상담 기록하러 가기</button>' : ''}</div>
@@ -898,7 +901,49 @@ function fillCounselStudents(selId, cid, first) {
   $(selId).innerHTML = `<option value="">${first}</option>` + list.map(s => `<option value="${s.id}">${esc(s.name)}${cid ? '' : ` (${esc(clsName(s.class_id))})`}</option>`).join('');
   if (list.some(s => s.id === keep)) $(selId).value = keep;
 }
+// ---------- 상담 필요 (마지막 상담 후 45일, 기록이 없으면 등록일부터 45일) ----------
+const DUE_DAYS = 45;
+let DUE = [];
+const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
+async function loadCounselDue() {
+  const { data } = await sb.from('counseling_notes').select('student_id,noted_on').order('noted_on', { ascending: false }).limit(10000);
+  const last = {}; (data || []).forEach(n => { if (!last[n.student_id]) last[n.student_id] = n.noted_on; });
+  const today = kstDate();
+  DUE = activeStudents().map(st => {
+    const base = last[st.id] || st.enrolled_on || (st.created_at || '').slice(0, 10) || today;
+    return { s: st, last: last[st.id] || null, days: daysBetween(base, today) };
+  }).filter(x => x.days >= DUE_DAYS).sort((a, b) => b.days - a.days);
+  $('tabCounsel').textContent = DUE.length ? `상담 (${DUE.length})` : '상담';
+}
+function dueGroups() {
+  const groups = S.classes.filter(c => c.kind !== 'special').map(c => ({ id: c.id, title: c.name, list: DUE.filter(x => x.s.class_id === c.id) }));
+  groups.push({ id: 'none', title: '정규반 없음', list: DUE.filter(x => !x.s.class_id || !cls(x.s.class_id) || cls(x.s.class_id).kind === 'special') });
+  return byDays(groups.filter(g => g.list.length));
+}
+const dueText = x => x.last ? `마지막 상담 ${md(x.last)} · ${x.days}일` : `상담 기록 없음 · 등록 후 ${x.days}일`;
+function dueSideCard() {
+  const gs = dueGroups().flatMap(d => d.groups);
+  return `<div class="side-card${DUE.length ? ' alert' : ''}"><div class="row" style="justify-content:space-between"><h3 style="margin:0">상담 필요 (${DUE_DAYS}일)</h3><span class="muted">${DUE.length}명</span></div>
+    <div style="margin-top:10px">${gs.slice(0, 10).map(g => `<div class="side-item"><span>${esc(g.title)}</span><span style="color:var(--bad);font-weight:700">${g.list.length}명</span></div>`).join('') || '<div class="muted">상담할 학생이 없어요.</div>'}</div>
+    ${DUE.length ? `<button class="small full" style="margin-top:10px" onclick="openTab('counsel')">상담 필요 학생 보기</button>` : ''}</div>`;
+}
+function renderDue() {
+  const ds = dueGroups();
+  $('dueCard').innerHTML = `<div class="row" style="margin-bottom:8px"><h3 style="margin:0" class="grow">상담 필요 학생 <span class="muted" style="font-weight:500">마지막 상담 후 ${DUE_DAYS}일이 지났거나, 기록 없이 등록 후 ${DUE_DAYS}일이 지난 학생</span></h3><b style="color:var(--bad)">${DUE.length}명</b></div>
+    ${DUE.length ? ds.map(d => `<div class="dayhead">${esc(d.title)}<span class="muted">${d.groups.reduce((t, g) => t + g.list.length, 0)}명</span></div>${d.groups.map(g => `
+      <details class="grp" data-g="due_${g.id}"><summary><b>${esc(g.title)}</b><span class="muted grow">${g.list.length}명 · ${g.list.map(x => esc(x.s.name)).slice(0, 6).join(', ')}${g.list.length > 6 ? ' …' : ''}</span></summary>
+      <div class="scroll"><table><tbody>${g.list.map(x => `<tr><td><b>${esc(x.s.name)}</b></td><td class="muted">${dueText(x)}</td><td style="text-align:right"><button class="small primary" onclick="startCounsel('${x.s.id}')">상담 기록하기</button></td></tr>`).join('')}</tbody></table></div></details>`).join('')}`).join('')
+      : '<p class="muted" style="margin:0">지금은 상담할 학생이 없어요. 👍</p>'}`;
+}
+function startCounsel(sid) {
+  const st = stu(sid), cid = st.class_id || '';
+  $('cClass').value = S.classes.some(c => c.id === cid) ? cid : '';
+  fillCounselStudents('cStudent', $('cClass').value, $('cClass').value ? '학생을 고르세요' : '먼저 반을 고르세요');
+  $('cStudent').value = sid; $('cDate').value = kstDate();
+  $('cContent').focus(); $('cContent').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 function initCounsel() {
+  renderDue();
   const k1 = $('cClass').value, k2 = $('cFClass').value;
   $('cClass').innerHTML = classOptsAll('반을 고르세요'); $('cClass').value = k1;
   $('cFClass').innerHTML = classOptsAll('전체 반'); $('cFClass').value = k2;
@@ -932,7 +977,7 @@ async function addNote() {
   if (!content) return toast('내용을 적어 주세요');
   const { error } = await sb.from('counseling_notes').insert({ academy_id: academy.id, student_id, teacher_id: me.id, noted_on: $('cDate').value || kstDate(), content });
   if (error) return toast(errText(error));
-  $('cContent').value = ''; toast('저장했어요'); loadNotes();
+  $('cContent').value = ''; toast('저장했어요'); loadNotes(); await loadCounselDue(); renderDue();
 }
 async function deleteNote(id) {
   if (!await confirmBox('상담 기록 삭제', '이 기록을 지울까요? 되돌릴 수 없어요.', '삭제')) return;
