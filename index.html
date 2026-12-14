@@ -92,6 +92,9 @@
   main{max-width:1200px;margin:20px auto;padding:0 16px}
   .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
   .page-head h2{margin:0;font-size:26px;font-weight:900}
+  .sticky-head{position:sticky;z-index:4;background:var(--bg);padding:10px 0;margin-top:-10px;align-items:center}
+  .total-pill{background:var(--navy,#1B2340);color:#fff;border-radius:999px;padding:7px 16px;font-size:17px;font-weight:800;white-space:nowrap}
+  .total-pill small{font-weight:600;color:#C9D1EE;font-size:14px;margin-left:6px}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
   .kpi{background:#fff;border-radius:14px;padding:16px 18px}
   .kpi .l{font-size:13px;color:var(--sub)}
@@ -364,7 +367,7 @@
 
     <!-- 학생·반 -->
     <section id="tab-people" class="hidden">
-      <div class="page-head"><h2>학생·반 관리</h2>
+      <div class="page-head sticky-head" id="peopleHead"><div class="row" style="align-items:center"><h2>학생·반 관리</h2><span class="total-pill" id="peopleTotal"></span></div>
         <div class="row"><button onclick="togglePanel('clForm')">+ 반 추가</button><button onclick="togglePanel('stForm')">+ 학생 추가</button><button class="dark" onclick="togglePanel('stImport')">엑셀로 등록</button></div>
       </div>
 
@@ -1568,6 +1571,10 @@ function renderStudents() {
   const off = $('stShowOff').checked, q = $('stSearch').value.trim();
   const list = S.students.filter(s => (off || s.status === 'active') && (!q || s.name.includes(q)));
   $('stCount').textContent = `${list.length}명`;
+  // 맨 위 총 학생 수 (스크롤해도 고정)
+  const nAct = S.students.filter(s => s.status === 'active').length, nPause = S.students.filter(s => s.status === 'paused').length;
+  $('peopleTotal').innerHTML = `총 학생 ${nAct}명<small>반 ${S.classes.filter(c => c.kind !== 'special').length}개${nPause ? ` · 휴원 ${nPause}명` : ''}</small>`;
+  $('peopleHead').style.top = (document.querySelector('nav') ? document.querySelector('nav').offsetHeight : 0) + 'px';
   // 정규반별로 묶기 (반 이름 순), 정규반이 없는 학생은 맨 아래
   const groups = S.classes.filter(c => c.kind !== 'special').map(c => ({ id: c.id, title: c.name, sub: daysText(c.weekdays), list: list.filter(s => s.class_id === c.id) }));
   groups.push({ id: 'none', title: '정규반 없음', sub: '', list: list.filter(s => !s.class_id || !cls(s.class_id) || cls(s.class_id).kind === 'special') });
