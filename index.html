@@ -142,10 +142,12 @@
   details.grp[open] > summary::before{content:'▾'}
   details.grp table{border-top:1px solid #ECEDF1}
   table.pf{width:auto} table.pf td,table.pf th{padding:6px 8px;text-align:center} table.pf td:first-child,table.pf th:first-child{text-align:left}
-  input.cell{width:120px;min-height:38px;padding:6px 8px;text-align:center;border-radius:8px}
-  input.cell.bad{color:#B42318;background:#FDECEA;border-color:#F3B8B2;font-weight:700}
-  input.cell.rp{color:#B54708;background:#FFF4E5;border-color:#F6C98B;font-weight:700}
-  input.cell.abs{color:#6B7080;background:#EEF0F4}
+  .cell{width:120px;min-height:38px;padding:6px 8px;text-align:center;border-radius:8px}
+  select.cell{width:84px;text-align-last:center;font-weight:700;font-size:16px}
+  .cell.ok{color:var(--navy,#1B2340)}
+  .cell.bad{color:#B42318;background:#FDECEA;border-color:#F3B8B2;font-weight:700}
+  .cell.rp{color:#B54708;background:#FFF4E5;border-color:#F6C98B;font-weight:700}
+  .cell.abs{color:#6B7080;background:#EEF0F4}
   .rt{font-size:12px;margin-top:3px;min-height:16px} .rt a{color:var(--bad);font-weight:700;text-decoration:none}
   .dayhead{display:flex;align-items:baseline;gap:10px;margin:18px 2px 8px;font-size:16px;font-weight:800;color:var(--navy,#1B2340)}
   .dayhead:first-child{margin-top:0} .dayhead .muted{font-weight:500;font-size:13px}
@@ -340,8 +342,8 @@
     <!-- 수행 기록 -->
     <section id="tab-perf" class="hidden">
       <div class="page-head"><h2>수행 기록</h2>
-        <div class="row"><input type="month" id="pfMonth"><select id="pfClass" style="min-width:200px"></select><button onclick="openRetestDay()">재시 일정</button><button id="pfTplBtn" class="dark hidden" onclick="openTemplates()">기본틀 관리</button></div></div>
-      <p class="muted" style="margin-top:-6px">칸에는 엑셀처럼 적어요: <b>80/85/95</b> (1차/재시/재재시), <b>14/16/쓰기완료</b>, <b>O</b>, <b>X</b>, <b>결석</b>. 통과 점수보다 낮으면 빨간색, 재시로 통과하면 주황색이에요.</p>
+        <div class="row"><input type="month" id="pfMonth"><select id="pfClass" style="min-width:200px"></select><button onclick="openRetestDay()">재시 일정</button><button onclick="openFailDay()">불통 모아보기</button><button id="pfTplBtn" class="dark hidden" onclick="openTemplates()">기본틀 관리</button></div></div>
+      <p class="muted" style="margin-top:-6px">칸에는 엑셀처럼 적어요: <b>80/85/95</b> (1차/재시/재재시), <b>14/16/쓰기완료</b>, <b>결석</b>. O·X 항목은 칸을 눌러 <b>O · △ · X</b>를 골라요 (△는 주황색, 불통 아님). 통과 점수보다 낮으면 빨간색, 재시로 통과하면 주황색이에요.</p>
       <div id="pfBody"></div>
     </section>
 
@@ -1014,6 +1016,11 @@ function templateFor(c) {
     .forEach(m => { if (n.startsWith(m) && m.length > len) { best = t; len = m.length; } }));
   return best;
 }
+// M반(중등)은 회차 대신 시험 날짜로 칸을 만듦
+const isDateMode = cid => { const t = templateFor(cls(cid)); return !!t && /^m/i.test(t.name.trim()); };
+const CHECK_OPTS = ['', 'O', '△', 'X', '결석'];
+const checkCell = (sid, kid, v, st) => `<select class="cell ${st}" onchange="saveRec('${sid}','${kid}',this)">${(CHECK_OPTS.includes(v || '') ? CHECK_OPTS : [...CHECK_OPTS, v]).map(o => `<option value="${esc(o)}" ${o === (v || '') ? 'selected' : ''}>${o ? esc(o) : '·'}</option>`).join('')}</select>`;
+const sesHead = s => `<a href="#" onclick="editSession('${s.id}');return false">${esc(s.label)}</a>${s.held_on && s.label !== md(s.held_on) ? `<div class="muted" style="font-weight:400">${md(s.held_on)}</div>` : ''}`;
 // 칸 값 판정: '80/85/95' → 1차 80, 재시 85, 재재시 95
 function evalCell(it, v, r) {
   v = String(v || '').trim(); r = r || {};
@@ -1021,7 +1028,7 @@ function evalCell(it, v, r) {
   if (r.retest_result === 'pass' || r.reretest_result === 'pass' || r.reretest_result === 'fail') { const n0 = parseFloat(v); return it.pass_score != null && n0 >= +it.pass_score ? 'ok' : 'rp'; }
   if (!v) return '';
   if (/결석/.test(v)) return 'abs';
-  if (it.kind === 'check') return /^(x|미완|미제출|안함)$/i.test(v) ? 'bad' : 'ok';
+  if (it.kind === 'check') return /^(x|미완|미제출|안함)$/i.test(v) ? 'bad' : /^(△|세모)$/.test(v) ? 'rp' : 'ok';
   const nums = v.split('/').map(t => parseFloat(t)).filter(n => isFinite(n));
   if (!nums.length || it.pass_score == null || it.pass_score === '') return '';
   const p = +it.pass_score;
@@ -1076,16 +1083,18 @@ function renderPerf() {
       <button onclick="copyPrevMonth()">지난달 항목 복사</button><button onclick="editPerfItem()">+ 항목 직접 추가</button></div></div>`;
     return;
   }
+  const dm = isDateMode(cid);
   $('pfBody').innerHTML = PF.items.map(it => {
-    const ss = PF.sessions.filter(s => s.item_id === it.id);
+    let ss = PF.sessions.filter(s => s.item_id === it.id);
+    if (dm) ss = [...ss].sort((a, b) => (a.held_on || '9').localeCompare(b.held_on || '9') || a.sort - b.sort);
     return `<div class="card pf-item">
       <div class="row" style="margin-bottom:10px"><h3 style="margin:0">${esc(it.name)}</h3>
         <span class="tag">${KIND_NAME[it.kind]}</span>${passText(it) ? `<span class="tag">${passText(it)}</span>` : ''}${it.retest ? '<span class="tag bad">재시 대상</span>' : ''}
-        <span class="grow"></span><button class="small" onclick="editSession(null,'${it.id}')">+ 회차</button><button class="small" onclick="editPerfItem('${it.id}')">항목 수정</button></div>
-      ${ss.length ? `<div class="scroll"><table class="pf"><thead><tr><th style="min-width:110px">학생</th>${ss.map(s => `<th><a href="#" onclick="editSession('${s.id}');return false">${esc(s.label)}</a>${s.held_on ? `<div class="muted" style="font-weight:400">${md(s.held_on)}</div>` : ''}</th>`).join('')}</tr></thead>
+        <span class="grow"></span><button class="small" onclick="editSession(null,'${it.id}')">${dm ? '+ 시험 날짜' : '+ 회차'}</button><button class="small" onclick="editPerfItem('${it.id}')">항목 수정</button></div>
+      ${ss.length ? `<div class="scroll"><table class="pf"><thead><tr><th style="min-width:110px">학생</th>${ss.map(s => `<th id="sh_${s.id}">${sesHead(s)}</th>`).join('')}</tr></thead>
       <tbody>${kids.map(k => `<tr><td><b>${esc(k.name)}</b></td>${ss.map(s => { const r = PF.recs[s.id + '|' + k.id] || {}; const st = evalCell(it, r.value, r);
-        return `<td><input class="cell ${st}" value="${esc(r.value)}" onchange="saveRec('${s.id}','${k.id}',this)">${it.retest ? retestTag(r, st, s.id, k.id) : ''}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${ss.length + 1}" class="muted">이 반에 학생이 없어요.</td></tr>`}</tbody></table></div>`
-      : '<p class="muted" style="margin:0">[+ 회차]를 눌러 unit 5, week1처럼 회차를 추가해 주세요.</p>'}</div>`;
+        return `<td>${it.kind === 'check' ? checkCell(s.id, k.id, r.value, st) : `<input class="cell ${st}" value="${esc(r.value)}" onchange="saveRec('${s.id}','${k.id}',this)">`}${it.retest ? retestTag(r, st, s.id, k.id) : ''}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${ss.length + 1}" class="muted">이 반에 학생이 없어요.</td></tr>`}</tbody></table></div>`
+      : `<p class="muted" style="margin:0">${dm ? '[+ 시험 날짜]를 눌러 시험 본 날짜로 칸을 추가해 주세요.' : '[+ 회차]를 눌러 unit 5, week1처럼 회차를 추가해 주세요.'}</p>`}</div>`;
   }).join('') + `<div class="row"><button onclick="editPerfItem()">+ 항목 추가</button></div>`;
 }
 const retestText = (r, st) => r.reretest_result === 'pass' ? '재재시 통과' : r.reretest_result === 'fail' ? '구두통과'
@@ -1142,6 +1151,37 @@ async function openRetestDay(day) {
     ${rows.length ? `<div class="scroll"><table><thead><tr><th>반</th><th>학생</th><th>시험</th><th>구분</th><th>기록</th></tr></thead><tbody>${rows.map(x => `<tr><td>${esc(x.cls)}</td><td><b>${esc(x.name)}</b></td><td>${esc(x.item)} ${esc(x.ses)}</td><td><span class="tag bad">${x.which}</span></td><td>${esc(x.value) || '-'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${md(day)}에 잡힌 재시험이 없어요.</p>`}`,
     [{ text: '닫기', value: true }]);
 }
+// 불통 모아보기: 고른 날짜에 시험 본 모든 반의 불통 학생 (시험 종류별)
+const lastFriday = () => { const d = new Date(kstDate() + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 2) % 7)); return d.toISOString().slice(0, 10); };
+async function openFailDay(day) {
+  day = day || lastFriday();
+  const { data: ss, error } = await sb.from('perf_sessions').select('id,label,held_on,perf_items(name,kind,pass_score,pass_of,class_id,retest)').eq('held_on', day);
+  if (error) return toast(errText(error));
+  const tests = (ss || []).filter(s => s.perf_items && s.perf_items.kind === 'score' && s.perf_items.pass_score != null);
+  let recs = [];
+  if (tests.length) {
+    const r = await sb.from('perf_records').select('*').in('session_id', tests.map(s => s.id));
+    if (r.error) return toast(errText(r.error));
+    recs = r.data || [];
+  }
+  const groups = {};
+  recs.forEach(r => {
+    const s = tests.find(x => x.id === r.session_id), it = s.perf_items, st = evalCell(it, r.value, r);
+    if (!['bad', 'rp', 'abs'].includes(st) || !S.students.some(x => x.id === r.student_id)) return;
+    const g = groups[it.name] = groups[it.name] || { name: it.name, pass: passText(it), rows: [] };
+    g.rows.push({ name: stu(r.student_id).name, cls: clsName(it.class_id), ses: s.label, value: r.value || '', st, rt: it.retest ? retestText(r, st) : '' });
+  });
+  const list = Object.values(groups).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  list.forEach(g => g.rows.sort((a, b) => a.cls.localeCompare(b.cls, 'ko') || a.name.localeCompare(b.name, 'ko')));
+  const total = list.reduce((n, g) => n + g.rows.length, 0);
+  const tag = x => x.st === 'abs' ? '<span class="tag">결석</span>' : x.st === 'rp' ? `<span class="tag" style="background:#FFF4E5;color:#B54708">${esc(x.rt || '재시 통과')}</span>` : x.rt ? `<span class="tag bad">${esc(x.rt === '+ 재시 날짜' ? '재시 날짜 없음' : x.rt)}</span>` : '';
+  await modal('불통 모아보기', `<div class="row" style="margin-bottom:10px"><input id="fdDay" type="date" value="${day}"><button class="small" onclick="document.getElementById('modal').classList.add('hidden');openFailDay(document.getElementById('fdDay').value)">보기</button></div>
+    ${!tests.length ? `<p class="muted">${md(day)}에 날짜가 적힌 시험 칸이 없어요. 칸에 점수를 처음 넣은 날이 그 칸의 날짜가 돼요.</p>`
+      : !total ? `<p class="muted">${md(day)} 시험 ${tests.length}칸에서 불통 학생이 없어요.</p>`
+      : `<p class="muted" style="margin-top:0">${md(day)} 시험 · 불통 ${total}명 (결석 포함)</p>` + list.map(g => `<h3 style="margin:14px 0 6px">${esc(g.name)} <span class="muted" style="font-weight:400;font-size:13px">${esc(g.pass)} · ${g.rows.length}명</span></h3>
+        <div class="scroll"><table><thead><tr><th>학생</th><th>레벨</th><th>점수</th><th></th></tr></thead><tbody>${g.rows.map(x => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.cls)}${x.ses ? ` <span class="muted">${esc(x.ses)}</span>` : ''}</td><td><b style="color:${x.st === 'bad' ? '#B42318' : 'inherit'}">${esc(x.value) || '-'}</b></td><td>${tag(x)}</td></tr>`).join('')}</tbody></table></div>`).join('')}`,
+    [{ text: '닫기', value: true }]);
+}
 async function saveRec(sid, kid, el) {
   const it = PF.items.find(i => i.id === (PF.sessions.find(s => s.id === sid) || {}).item_id) || {};
   const value = el.value.trim() || null;
@@ -1150,6 +1190,13 @@ async function saveRec(sid, kid, el) {
   if (error) return toast(errText(error));
   PF.recs[sid + '|' + kid] = data;
   el.className = 'cell ' + evalCell(it, value, data);
+  // 칸에 처음 기록한 날을 그 칸의 시험 날짜로 (칸 제목을 눌러 고칠 수 있음)
+  const ses = PF.sessions.find(s => s.id === sid);
+  if (value && ses && !ses.held_on) {
+    const day = kstDate();
+    const { error: e2 } = await sb.from('perf_sessions').update({ held_on: day }).eq('id', sid).is('held_on', null);
+    if (!e2) { ses.held_on = day; const th = $('sh_' + sid); if (th) th.innerHTML = sesHead(ses); }
+  }
   if (it.retest) { const a = $(`rt_${sid}_${kid}`); if (a) { const t = retestText(data, evalCell(it, value, data)); a.textContent = t || '+ 재시 날짜'; a.style.visibility = t ? '' : 'hidden'; } }
 }
 async function autoCreateItems(cid) {
@@ -1167,7 +1214,7 @@ async function importTemplate(auto) {
     for (const t of tis) {
       const { data: it, error } = await sb.from('perf_items').insert({ academy_id: academy.id, class_id: c.id, month: pfMonth(), name: t.name, kind: t.kind, pass_score: t.pass_score, pass_of: t.pass_of, retest: t.retest, sort: t.sort }).select().single();
       if (error) throw error;
-      const labels = (t.sessions || '').split(',').map(x => x.trim()).filter(Boolean);
+      const labels = isDateMode(c.id) ? [] : (t.sessions || '').split(',').map(x => x.trim()).filter(Boolean);
       if (labels.length) { const r = await sb.from('perf_sessions').insert(labels.map((label, i) => ({ academy_id: academy.id, item_id: it.id, label, sort: i }))); if (r.error) throw r.error; }
     }
     toast(auto ? `기본틀 '${tpl.name}'으로 이번 달 항목을 만들었어요` : '기본틀에서 가져왔어요');
@@ -1185,7 +1232,7 @@ async function copyPrevMonth(auto) {
     for (const o of items) {
       const { data: it, error: e1 } = await sb.from('perf_items').insert({ academy_id: academy.id, class_id: cid, month: pfMonth(), name: o.name, kind: o.kind, pass_score: o.pass_score, pass_of: o.pass_of, retest: o.retest, sort: o.sort }).select().single();
       if (e1) throw e1;
-      const mine = (ss || []).filter(s => s.item_id === o.id);
+      const mine = isDateMode(cid) ? [] : (ss || []).filter(s => s.item_id === o.id);
       if (mine.length) { const r = await sb.from('perf_sessions').insert(mine.map(s => ({ academy_id: academy.id, item_id: it.id, label: s.label, sort: s.sort }))); if (r.error) throw r.error; }
     }
     toast(auto ? '지난달과 같은 항목으로 이번 달 표를 만들었어요' : '지난달 항목을 복사했어요 (기록은 비어 있어요)');
@@ -1219,9 +1266,30 @@ async function editPerfItem(id) {
   if (r.error) return toast(errText(r.error));
   toast('저장했어요'); loadPerf();
 }
+// M반: 칸 = 시험 날짜 (칸 이름도 날짜로)
+async function editDateSession(s, itemId, n) {
+  const btns = [{ text: '취소', value: null }];
+  if (s) btns.push({ text: '칸 삭제', cls: 'danger', value: 'del' });
+  btns.push({ text: '저장', cls: 'primary', value: () => $('sDate').value || '' });
+  const v = await modal(s ? '시험 날짜 수정' : '시험 날짜 추가', `<label style="margin-top:0">시험 본 날짜</label><input id="sDate" type="date" class="full" value="${s && s.held_on ? s.held_on : kstDate()}">
+    <p class="muted">M반은 회차 대신 시험 날짜가 칸 제목이 돼요.</p>`, btns);
+  if (v === null || v === undefined || v === false) return;
+  if (v === 'del') {
+    if (!await confirmBox('칸 삭제', `<b>${esc(s.label)}</b> 칸과 이 칸의 기록을 지울까요?`, '삭제')) return;
+    const { error } = await sb.from('perf_sessions').delete().eq('id', s.id); if (error) return toast(errText(error));
+    return loadPerf();
+  }
+  if (!v) return toast('날짜를 골라 주세요');
+  const row = { label: md(v), held_on: v };
+  const r = s ? await sb.from('perf_sessions').update(row).eq('id', s.id)
+    : await sb.from('perf_sessions').insert({ ...row, academy_id: academy.id, item_id: itemId, sort: n });
+  if (r.error) return toast(errText(r.error));
+  loadPerf();
+}
 async function editSession(sid, itemId) {
   const s = sid ? PF.sessions.find(x => x.id === sid) : null;
   const n = PF.sessions.filter(x => x.item_id === (s ? s.item_id : itemId)).length;
+  if (isDateMode($('pfClass').value)) return editDateSession(s, itemId, n);
   const btns = [{ text: '취소', value: null }];
   if (s) btns.push({ text: '회차 삭제', cls: 'danger', value: 'del' });
   btns.push({ text: '저장', cls: 'primary', value: () => ({ label: $('sLabel').value.trim(), held_on: $('sDate').value || null }) });

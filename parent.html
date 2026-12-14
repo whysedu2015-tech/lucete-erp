@@ -278,7 +278,7 @@ function render() {
   const st = (x) => { const v = String(x.value || '').trim();
     if (x.retest_result === 'pass' || x.reretest_result === 'pass' || x.reretest_result === 'fail') return x.pass != null && parseFloat(v) >= x.pass ? 'ok' : 'rp';
     if (!v) return ''; if (/결석/.test(v)) return 'gray';
-    if (x.kind === 'check') return /^(x|미완|미제출|안함)$/i.test(v) ? 'bad' : 'ok';
+    if (x.kind === 'check') return /^(x|미완|미제출|안함)$/i.test(v) ? 'bad' : /^(△|세모)$/.test(v) ? 'rp' : 'ok';
     const n = v.split('/').map(parseFloat).filter(isFinite); if (!n.length || x.pass == null) return 'plain';
     return n[0] >= x.pass ? 'ok' : n.slice(1).some(k => k >= x.pass) ? 'rp' : 'bad'; };
   const pass = x => x.pass == null ? '' : x.of ? `통과 ${+x.pass}/${+x.of}` : `통과 ${+x.pass}점`;
