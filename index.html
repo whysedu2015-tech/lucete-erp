@@ -1357,8 +1357,16 @@ async function loadMakeup() {
       ${x.done ? '' : `<td style="white-space:nowrap">${MKSENT[x.id] ? `<span class="tag ok" title="마지막으로 보낸 때">${fmtDT(MKSENT[x.id])}</span><br>` : ''}<button class="small" onclick="mkNotify('${x.id}')">${MKSENT[x.id] ? '다시 알림' : '알림 보내기'}</button></td>`}
       <td>${mkBySelect(x)}</td>
       <td><input value="${esc(x.memo)}" placeholder="메모" onchange="saveMakeup('${x.id}',{memo:this.value})"></td>
-      <td style="text-align:right">${x.done ? `<button class="small" onclick="saveMakeup('${x.id}',{done:false},true)">대기로 되돌리기</button>` : `<button class="small primary" onclick="saveMakeup('${x.id}',{done:true},true)">완료</button>`}</td></tr>`).join('')}
+      <td style="text-align:right;white-space:nowrap">${x.done ? `<button class="small" onclick="saveMakeup('${x.id}',{done:false},true)">대기로 되돌리기</button>` : `<button class="small primary" onclick="saveMakeup('${x.id}',{done:true},true)">완료</button>`}${isOwner() ? ` <button class="small danger" onclick="delMakeup('${x.id}')">삭제</button>` : ''}</td></tr>`).join('')}
     </tbody></table>` : `<p class="muted">${mkMode === 'done' ? '완료된 보강이 없어요.' : '대기 중인 보강이 없어요.'}</p>`;
+}
+// 보강 지우기 (원장만, 테스트·잘못 올라간 보강 정리용). 출석의 결석 기록은 그대로 둠
+async function delMakeup(id) {
+  const x = MK.find(m => m.id === id); if (!x) return;
+  if (!await confirmBox('보강 삭제', `<b>${esc(stu(x.student_id).name)}</b> ${md(x.missed_on)} 결석분 보강을 지울까요? 되돌릴 수 없어요.<br><span class="muted">출석부의 결석 기록은 그대로 남아요. 결석 자체가 잘못이면 오늘 출석에서 그 날짜로 가서 [↺ 되돌리기]를 눌러 주세요.</span>`, '삭제')) return;
+  const { error } = await sb.from('makeup_lessons').delete().eq('id', id);
+  if (error) return toast(errText(error));
+  toast('보강을 지웠어요'); loadMakeup();
 }
 async function saveMakeup(id, patch, reload) {
   const { error } = await sb.from('makeup_lessons').update(patch).eq('id', id);
