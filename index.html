@@ -1110,9 +1110,9 @@ function renderToday() {
       if (st.k === 'none') unchecked++;
       const acts = st.k === 'none'
         ? `<button class="primary small" onclick="markIn('${s.id}','${c.id}')">출석</button><button class="small" onclick="markAbsent('${s.id}','${c.id}')">결석</button>`
-        : st.k === 'in' ? (T.past ? `<button class="small" onclick="markAbsent('${s.id}','${c.id}')">결석으로 변경</button>` : `<button class="small" onclick="markOut(['${s.id}'])">하원</button>`)
-        : st.k === 'out' && T.past ? `<button class="small" onclick="markAbsent('${s.id}','${c.id}')">결석으로 변경</button>`
-        : st.k === 'absent' ? `<button class="small" onclick="markIn('${s.id}','${c.id}')">출석으로 변경</button>` : '';
+        : st.k === 'in' ? (T.past ? `<button class="small" onclick="markAbsent('${s.id}','${c.id}')">결석으로 변경</button>` : `<button class="small" onclick="markOut(['${s.id}'])">하원</button>`) + undoBtn(s.id, c.id)
+        : st.k === 'out' ? (T.past ? `<button class="small" onclick="markAbsent('${s.id}','${c.id}')">결석으로 변경</button>${undoBtn(s.id, c.id)}` : `<button class="small" onclick="undoOut('${s.id}','${c.id}')">하원 취소</button>`)
+        : st.k === 'absent' ? `<button class="small" onclick="markIn('${s.id}','${c.id}')">출석으로 변경</button>` + undoBtn(s.id, c.id) : '';
       return `<div class="st-row"><div><div class="nm">${esc(s.name)}</div><div class="stt" style="color:${st.c}">${esc(st.t)}</div></div><div class="acts">${acts}</div></div>`;
     }).join('') || '<div class="st-row muted">이 반에 등록된 학생이 없어요. 학생·반 메뉴에서 학생을 연결해 주세요.</div>';
     const nInCls = list.filter(s => statusOf(s.id, c.id).k === 'in').length;
@@ -1150,6 +1150,30 @@ async function markAbsent(sid, cid) {
   const { error } = await sb.from('attendance').upsert(row, { onConflict: 'student_id,class_id,att_date' });
   if (error) return toast(errText(error));
   toast(`${stu(sid).name} 결석 · 보강 대상에 올라갔어요`); loadToday();
+}
+// 실수로 누른 출석·결석 되돌리기: 그 반 기록을 지워서 처음 상태(출석/결석 버튼)로
+const undoBtn = (sid, cid) => `<button class="small" title="처음 상태로 되돌리기" onclick="undoAtt('${sid}','${cid}')">↺ 되돌리기</button>`;
+async function undoAtt(sid, cid) {
+  const mine = T.att.filter(a => a.student_id === sid);
+  const row = mine.find(a => a.class_id === cid) || mine.find(a => a.check_in_at);
+  if (!row) return;
+  const was = row.status === 'absent' ? '결석' : '출석';
+  const note = row.status === 'absent' ? '보강 대기에 올라간 이 결석의 보강(아직 안 끝난 것)도 함께 지워져요.'
+    : row.check_in_at && !T.past ? '학부모에게 이미 간 등원 알림은 취소되지 않아요.' : '';
+  if (!await confirmBox('되돌리기', `<b>${esc(stu(sid).name)}</b>의 ${esc(clsName(row.class_id))} ${was} 기록을 지우고 처음 상태로 돌릴까요?${note ? `<br><span class="muted">${note}</span>` : ''}`, '되돌리기')) return;
+  if (row.status === 'absent') {
+    const m = await sb.from('makeup_lessons').delete().eq('attendance_id', row.id).eq('done', false);
+    if (m.error) return toast(errText(m.error));
+  }
+  const { error } = await sb.from('attendance').delete().eq('id', row.id);
+  if (error) return toast(errText(error));
+  toast(`${stu(sid).name} 처음 상태로 되돌렸어요`); loadToday();
+}
+async function undoOut(sid, cid) {
+  if (!await confirmBox('하원 취소', `<b>${esc(stu(sid).name)}</b>의 하원 기록을 지우고 '등원' 상태로 돌릴까요?<br><span class="muted">학부모에게 이미 간 하원 알림은 취소되지 않아요.</span>`, '하원 취소')) return;
+  const { error } = await sb.from('attendance').update({ check_out_at: null, updated_at: new Date().toISOString() }).eq('student_id', sid).eq('att_date', T.date).not('check_out_at', 'is', null);
+  if (error) return toast(errText(error));
+  toast(`${stu(sid).name} 하원을 취소했어요`); loadToday();
 }
 async function markOut(sids) {
   const now = new Date().toISOString();
