@@ -343,7 +343,7 @@
           <div class="card">
             <h3>새 상담 기록</h3>
             <label for="cClass">반</label><select id="cClass" class="full"></select>
-            <label for="cStudent">학생</label><select id="cStudent" class="full"></select>
+            <label for="cStudent">학생</label><input id="cStudentQ" class="full" placeholder="🔍 이름으로 찾기 (예: 김로 / Roy)" autocomplete="off" style="margin-bottom:6px"><select id="cStudent" class="full"></select>
             <label for="cDate">날짜</label><input id="cDate" type="date" class="full">
             <label for="cContent">내용</label><textarea id="cContent" class="full" style="min-height:200px" placeholder="상담 내용을 적어 주세요.&#10;휴대폰 통화 녹음의 요약을 복사해서 그대로 붙여 넣어도 돼요."></textarea>
             <p class="muted" style="margin:6px 0 0">💡 통화 상담은 휴대폰 통화 녹음 → 요약 → 복사 → 여기에 붙여 넣기 하면 편해요.</p>
@@ -352,7 +352,7 @@
         </div>
         <div class="main-col">
           <div class="card">
-            <div class="row" style="margin-bottom:12px"><h3 style="margin:0" class="grow">기록</h3><select id="cFClass"></select><select id="cFilter"></select></div>
+            <div class="row" style="margin-bottom:12px"><h3 style="margin:0" class="grow">기록</h3><select id="cFClass"></select><input id="cFilterQ" placeholder="🔍 이름" autocomplete="off" style="width:120px"><select id="cFilter"></select></div>
             <div id="noteList"></div>
           </div>
         </div>
@@ -1209,10 +1209,15 @@ async function saveMakeup(id, patch, reload) {
 // 반별 학생: 반을 고르면 그 반 학생만 (특강 포함), 'none'은 반이 없는 학생
 const counselStudents = cid => !cid ? activeStudents() : cid === 'none' ? activeStudents().filter(x => !classIdsOf(x.id).length) : studentsOfClass(cid);
 const classOptsAll = first => `<option value="">${first}</option>` + S.classes.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('') + '<option value="none">(반 없는 학생)</option>';
+// 이름 찾기 칸(selId + 'Q')에 글자가 있으면 그 이름만 (반을 골랐으면 그 반 안에서, 아니면 전체에서)
+const nameHit = (s, q) => s.name.toLowerCase().replace(/\s/g, '').includes(q);
 function fillCounselStudents(selId, cid, first) {
-  const keep = $(selId).value, list = counselStudents(cid);
-  $(selId).innerHTML = `<option value="">${first}</option>` + list.map(s => `<option value="${s.id}">${esc(s.name)}${cid ? '' : ` (${esc(clsName(s.class_id))})`}</option>`).join('');
+  const qi = $(selId + 'Q'), q = qi ? qi.value.trim().toLowerCase().replace(/\s/g, '') : '';
+  const keep = $(selId).value, list = q ? counselStudents(cid).filter(s => nameHit(s, q)) : counselStudents(cid);
+  const firstText = q ? (list.length ? `찾은 학생 ${list.length}명` : '찾는 학생이 없어요') : first;
+  $(selId).innerHTML = `<option value="">${firstText}</option>` + list.map(s => `<option value="${s.id}">${esc(s.name)}${cid ? '' : ` (${esc(clsName(s.class_id))})`}</option>`).join('');
   if (list.some(s => s.id === keep)) $(selId).value = keep;
+  else if (q && list.length) $(selId).value = list[0].id;   // 찾으면 첫 학생을 바로 고름
 }
 // ---------- 상담 필요 (마지막 상담 후 45일, 기록이 없으면 등록일부터 45일) ----------
 const DUE_DAYS = 45;
@@ -1250,7 +1255,7 @@ function renderDue() {
 }
 function startCounsel(sid) {
   const st = stu(sid), cid = st.class_id || '';
-  $('cClass').value = S.classes.some(c => c.id === cid) ? cid : '';
+  $('cClass').value = S.classes.some(c => c.id === cid) ? cid : ''; $('cStudentQ').value = '';
   fillCounselStudents('cStudent', $('cClass').value, $('cClass').value ? '학생을 고르세요' : '먼저 반을 고르세요');
   $('cStudent').value = sid; $('cDate').value = kstDate();
   $('cContent').focus(); $('cContent').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1268,6 +1273,8 @@ function initCounsel() {
 $('cClass').onchange = () => fillCounselStudents('cStudent', $('cClass').value, $('cClass').value ? '학생을 고르세요' : '먼저 반을 고르세요');
 $('cFClass').onchange = () => { fillCounselStudents('cFilter', $('cFClass').value, $('cFClass').value ? '이 반 학생 전체' : '최근 기록 전체'); $('cFilter').value = ''; loadNotes(); };
 $('cFilter').onchange = () => loadNotes();
+$('cStudentQ').oninput = () => fillCounselStudents('cStudent', $('cClass').value, $('cClass').value ? '학생을 고르세요' : '먼저 반을 고르세요');
+let cfqT; $('cFilterQ').oninput = () => { fillCounselStudents('cFilter', $('cFClass').value, $('cFClass').value ? '이 반 학생 전체' : '최근 기록 전체'); clearTimeout(cfqT); cfqT = setTimeout(loadNotes, 300); };
 $('pfMonth').onchange = () => loadPerf();
 $('setAuto').onchange = () => saveClose(); $('pfClass').onchange = () => loadPerf();
 async function loadNotes() {
@@ -1291,7 +1298,8 @@ async function addNote() {
   if (!content) return toast('내용을 적어 주세요');
   const { error } = await sb.from('counseling_notes').insert({ academy_id: academy.id, student_id, teacher_id: me.id, noted_on: $('cDate').value || kstDate(), content });
   if (error) return toast(errText(error));
-  $('cContent').value = ''; toast('저장했어요'); loadNotes(); await loadCounselDue(); renderDue();
+  $('cContent').value = ''; toast('저장했어요');
+  if ($('cStudentQ').value) { $('cStudentQ').value = ''; fillCounselStudents('cStudent', $('cClass').value, $('cClass').value ? '학생을 고르세요' : '먼저 반을 고르세요'); } loadNotes(); await loadCounselDue(); renderDue();
 }
 async function deleteNote(id) {
   if (!await confirmBox('상담 기록 삭제', '이 기록을 지울까요? 되돌릴 수 없어요.', '삭제')) return;
