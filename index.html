@@ -119,12 +119,17 @@
   .sh-bar{position:sticky;bottom:12px;z-index:4;background:var(--navy,#1B2340);color:#fff;border-radius:12px;padding:10px 14px;display:flex;gap:8px;align-items:center;margin-top:12px}
   .sh-bar button{background:#fff}
   .chips{display:flex;gap:6px;flex-wrap:wrap} .chips input{width:auto;min-height:0;margin:0} .chips label{display:flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:99px;padding:5px 12px;margin:0;font-weight:600}
+  .sh-page h2{margin:0 0 4px;font-size:24px} .sh-page .sub{color:#5D6373;margin-bottom:8px}
   @media print{
-    header,nav,.no-print,.sh-days,.sh-bar,#toast{display:none!important}
-    body{background:#fff} main{padding:0!important;max-width:none!important}
-    .sh-cars{display:block} .sh-car{break-after:page;box-shadow:none;border:0;padding:0}
-    .sh-car:last-child{break-after:auto} .sh-print-title{display:inline!important}
-    .sh-row input{display:none}
+    body.sh-printing > *:not(#mainView), body.sh-printing header, body.sh-printing nav, body.sh-printing #modal, body.sh-printing #toast{display:none!important}
+    body.sh-printing main section:not(#tab-shuttle){display:none!important}
+    body.sh-printing #tab-shuttle > *:not(#shPrint){display:none!important}
+    body.sh-printing #shPrint{display:block!important}
+    body{background:#fff} main{padding:0!important;margin:0!important;max-width:none!important}
+    .sh-page{break-after:page;padding:0} .sh-page:last-child{break-after:auto}
+    .sh-row{padding:7px 10px;font-size:15px}
+    .sh-dir,.sh-gh{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .sh-page > h3{display:none}
   }
   .two > .main-col{flex:2 1 560px;min-width:0}
   .two > .side-col{flex:1 1 280px;min-width:0}
@@ -381,7 +386,7 @@
       <div class="page-head no-print"><h2>셔틀 시간표</h2>
         <div class="row"><select id="shPlan" onchange="SH.planId=this.value;loadShuttle()"></select>
           <button class="money-only" onclick="editPlan(true)">새 시간표 만들기</button><button class="money-only" onclick="editPlan(false)">판 수정</button>
-          <button class="dark" onclick="window.print()">인쇄</button></div>
+          <button class="dark" onclick="printShuttle()">인쇄</button></div>
       </div>
       <p class="muted no-print" id="shInfo" style="margin-top:-6px"></p>
       <div class="sh-days" id="shDays"></div>
@@ -390,6 +395,7 @@
         <span class="muted">묶음 제목(2:55 수업, 5:15 출발)을 누르면 그 묶음을 한 번에 바꿔요.</span>
       </div>
       <div class="sh-cars" id="shCars"></div>
+      <div id="shPrint" class="hidden"></div>
       <div class="sh-bar hidden" id="shBar"><b id="shSelN" class="grow"></b><button onclick="moveRides()">옮기기</button><button onclick="delRides()">삭제</button><button onclick="SH.sel.clear();renderShuttle()">선택 해제</button></div>
     </section>
 
@@ -745,19 +751,45 @@ function renderShuttle() {
   $('shDays').innerHTML = days.map(d => `<button class="${d === SH.wd ? 'on' : ''}" onclick="SH.wd=${d};SH.sel.clear();renderShuttle()">${DAY[d]} <span style="opacity:.7">${new Set(rides.filter(r => r.weekday === d).map(r => r.student_id)).size}</span></button>`).join('');
   const today = rides.filter(r => r.weekday === SH.wd);
   const cars = [...new Set([1, 2, ...today.map(r => r.car)])].sort((a, b) => a - b);
+  $('shCars').innerHTML = cars.map(car => `<div class="card sh-car">${shCarHTML(today, car, can)}</div>`).join('');
+  $('shSelN').textContent = `${SH.sel.size}명 선택`; $('shBar').classList.toggle('hidden', !SH.sel.size);
+}
+// 한 호차·한 요일 표 (화면·인쇄 같이 씀). can=false면 체크칸·클릭 없음
+function shCarHTML(today, car, can) {
   const grp = (list, key) => { const m = new Map(); list.forEach(r => { const k = key(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return [...m.entries()].sort((a, b) => (a[0] || '99').localeCompare(b[0] || '99')); };
   const nameCell = r => { const s = stu(r.student_id); return `<span><b>${esc(s.name)}</b> <span class="muted">${esc(s.class_id ? clsName(s.class_id) : '')}</span>${s.status === 'paused' ? ' <span class="tag">휴원</span>' : ''}${r.note ? ` <span class="tag">${esc(r.note)}</span>` : ''}</span>`; };
   const chk = r => can ? `<span><input type="checkbox" ${SH.sel.has(r.id) ? 'checked' : ''} onclick="event.stopPropagation();shSel('${r.id}',this.checked)"></span>` : '<span></span>';
   const rowAttr = r => can ? `class="sh-row ${r.dir === 'out' ? 'out' : ''} can" onclick="editRide('${r.id}')"` : `class="sh-row ${r.dir === 'out' ? 'out' : ''}"`;
   const head = (dir, car, slot, n) => `<div class="sh-gh">${can ? `<a href="#" onclick="bulkGroup('${dir}',${car},'${slot || ''}');return false">` : '<span>'}${slot ? tH(slot) : '시간 없음'} ${dir === 'in' ? '수업' : '출발'}${can ? '</a>' : '</span>'}<span class="muted" style="font-weight:600">${n}명</span></div>`;
-  $('shCars').innerHTML = cars.map(car => {
-    const ins = today.filter(r => r.car === car && r.dir === 'in'), outs = today.filter(r => r.car === car && r.dir === 'out');
-    return `<div class="card sh-car"><h3><span class="sh-print-title" style="display:none">${esc(p.name)} · ${DAY[SH.wd]}요일 · </span>${car}호차 <span class="muted" style="font-size:14px;font-weight:600">등원 ${ins.length} · 하원 ${outs.length}</span></h3>
+  const ins = today.filter(r => r.car === car && r.dir === 'in'), outs = today.filter(r => r.car === car && r.dir === 'out');
+  return `<h3>${car}호차 <span class="muted" style="font-size:14px;font-weight:600">등원 ${ins.length} · 하원 ${outs.length}</span></h3>
       <div class="sh-dir">등원</div>${ins.length ? grp(ins, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('in', car, slot, list.length)}${list.sort((a, b) => (a.ride_time || '').localeCompare(b.ride_time || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}
-      <div class="sh-dir out">하원</div>${outs.length ? grp(outs, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('out', car, slot, list.length)}${list.sort((a, b) => a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}
-    </div>`;
-  }).join('');
-  $('shSelN').textContent = `${SH.sel.size}명 선택`; $('shBar').classList.toggle('hidden', !SH.sel.size);
+      <div class="sh-dir out">하원</div>${outs.length ? grp(outs, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('out', car, slot, list.length)}${list.sort((a, b) => a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}`;
+}
+// 인쇄: 호차·요일 골라서 '호차·요일마다 한 장'
+async function printShuttle() {
+  const p = shPlan(); if (!p) return toast('시간표가 없어요');
+  const rides = SH.rides.filter(shOk);
+  const cars = [...new Set([1, 2, ...rides.map(r => r.car)])].sort((a, b) => a - b);
+  const days = [1, 2, 3, 4, 5, 6, 0].filter(d => d <= 5 && d >= 1 || rides.some(r => r.weekday === d));
+  const v = await modal('셔틀 인쇄', `
+    <label style="margin-top:0">호차</label><div class="chips">${cars.map(c => `<label><input type="checkbox" name="prCar" value="${c}" checked>${c}호차</label>`).join('')}</div>
+    <label>요일</label><div class="chips">${days.map(d => `<label><input type="checkbox" name="prDay" value="${d}" ${d === SH.wd ? 'checked' : ''}>${DAY[d]}</label>`).join('')}</div>
+    <p class="muted">호차·요일마다 한 장씩 인쇄돼요. 셔틀이 없는 요일은 빼고 인쇄해요.</p>`,
+    [{ text: '취소', value: null }, { text: '인쇄', cls: 'primary', value: () => ({ cars: chipVals('prCar'), days: chipVals('prDay') }) }]);
+  if (!v) return;
+  const pages = [];
+  v.cars.forEach(car => v.days.sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).forEach(d => {
+    const today = rides.filter(r => r.weekday === d);
+    if (!today.some(r => r.car === car)) return;
+    pages.push(`<div class="sh-page"><h2>${car}호차 · ${DAY[d]}요일 <span style="font-size:15px;font-weight:600;color:#5D6373">등원 ${today.filter(r => r.car === car && r.dir === 'in').length} · 하원 ${today.filter(r => r.car === car && r.dir === 'out').length}</span></h2><div class="sub">${esc(academy.name)} · ${esc(p.name)} 셔틀 시간표</div>${shCarHTML(today, car, false)}</div>`);
+  }));
+  if (!pages.length) return toast('고른 호차·요일에 셔틀이 없어요');
+  $('shPrint').innerHTML = pages.join('');
+  document.body.classList.add('sh-printing');
+  const done = () => { document.body.classList.remove('sh-printing'); $('shPrint').innerHTML = ''; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => window.print(), 50);
 }
 function shSel(id, on) { on ? SH.sel.add(id) : SH.sel.delete(id); $('shSelN').textContent = `${SH.sel.size}명 선택`; $('shBar').classList.toggle('hidden', !SH.sel.size); }
 const carOpts = v => [1, 2, 3].map(c => `<option value="${c}" ${+v === c ? 'selected' : ''}>${c}호차</option>`).join('');
