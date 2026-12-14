@@ -1286,10 +1286,49 @@ async function editDateSession(s, itemId, n) {
   if (r.error) return toast(errText(r.error));
   loadPerf();
 }
+// 회차 여러 개 한 번에 추가: 앞부분 + 시작 번호 + 개수 (예: unit 4부터 3개 → unit4, unit5, unit6)
+function sesPreview() {
+  const k = +$('sCount').value || 1, st = parseInt($('sStart').value, 10);
+  const names = Array.from({ length: k }, (_, i) => `${$('sPre').value}${isFinite(st) ? st + i : ''}${$('sSuf').value}`);
+  $('sPrev').textContent = names.join(', ');
+  $('sDateBox').classList.toggle('hidden', k !== 1);
+  document.querySelectorAll('#sCnt button').forEach(b => b.classList.toggle('primary', +b.dataset.k === k));
+}
+async function addSessions(itemId, n) {
+  const mine = PF.sessions.filter(x => x.item_id === itemId).sort((a, b) => a.sort - b.sort);
+  const last = mine.length ? mine[mine.length - 1].label : '';
+  const m = last.match(/^(.*?)(\d+)(\D*)$/);
+  const pre = m ? m[1] : last ? last + ' ' : 'week', start = m ? +m[2] + 1 : 1, suf = m ? m[3] : '';
+  const v = await modal('회차 추가', `
+    <label style="margin-top:0">몇 개 만들까요?</label>
+    <div class="row" id="sCnt">${[1, 2, 3, 4, 5, 6, 8].map(k => `<button type="button" class="small ${k === 1 ? 'primary' : ''}" data-k="${k}" onclick="document.getElementById('sCount').value=${k};sesPreview()">${k}개</button>`).join('')}</div>
+    <input id="sCount" type="hidden" value="1">
+    <div class="grid-form">
+      <div><label>이름 앞부분</label><input id="sPre" value="${esc(pre)}" oninput="sesPreview()" placeholder="예: unit, week"></div>
+      <div><label>시작 번호</label><input id="sStart" inputmode="numeric" value="${start}" oninput="sesPreview()"></div>
+    </div>
+    <input id="sSuf" type="hidden" value="${esc(suf)}">
+    <p class="muted" style="margin:10px 0 0">만들어질 회차: <b id="sPrev" style="color:var(--text)">${esc(`${pre}${start}${suf}`)}</b></p>
+    <div id="sDateBox"><label>날짜 (선택)</label><input id="sDate" type="date" class="full"></div>
+    <p class="muted">날짜를 비워 두면, 칸에 점수를 처음 넣는 날이 그 칸의 날짜가 돼요.</p>`,
+    [{ text: '취소', value: null }, { text: '만들기', cls: 'primary', value: () => {
+      const k = +$('sCount').value || 1, st = parseInt($('sStart').value, 10);
+      return { k, st, pre: $('sPre').value, suf: $('sSuf').value, date: k === 1 ? ($('sDate').value || null) : null };
+    } }]);
+  if (!v) return;
+  const rows = Array.from({ length: v.k }, (_, i) => ({ academy_id: academy.id, item_id: itemId, sort: n + i, held_on: v.date,
+    label: `${v.pre}${isFinite(v.st) ? v.st + i : ''}${v.suf}`.trim() }));
+  if (rows.some(r => !r.label)) return toast('회차 이름을 입력해 주세요');
+  if (new Set(rows.map(r => r.label)).size < rows.length) return toast('시작 번호를 넣어 주세요 (이름이 겹쳐요)');
+  const { error } = await sb.from('perf_sessions').insert(rows);
+  if (error) return toast(errText(error));
+  toast(`회차 ${rows.length}개를 만들었어요`); loadPerf();
+}
 async function editSession(sid, itemId) {
   const s = sid ? PF.sessions.find(x => x.id === sid) : null;
   const n = PF.sessions.filter(x => x.item_id === (s ? s.item_id : itemId)).length;
   if (isDateMode($('pfClass').value)) return editDateSession(s, itemId, n);
+  if (!s) return addSessions(itemId, n);
   const btns = [{ text: '취소', value: null }];
   if (s) btns.push({ text: '회차 삭제', cls: 'danger', value: 'del' });
   btns.push({ text: '저장', cls: 'primary', value: () => ({ label: $('sLabel').value.trim(), held_on: $('sDate').value || null }) });
