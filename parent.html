@@ -115,6 +115,7 @@
       <div class="mon"><button onclick="moveMonth(-1)" aria-label="이전 달">‹</button><b id="monLabel"></b><button onclick="moveMonth(1)" aria-label="다음 달">›</button></div>
       <div class="sum" id="attSum"></div>
       <div class="card"><h3>출결 기록</h3><div id="attList"></div></div>
+      <div class="card hidden" id="shCard"><h3>셔틀 시간</h3><div id="shList"></div></div>
     </section>
 
     <section id="tab-mk" class="hidden">
@@ -262,6 +263,17 @@ function render() {
     const sub = d.present ? (d.absent.length ? `<div class="muted">${esc(d.absent.join(', '))} 결석</div>` : '') : `<div class="muted">${esc(d.absent.join(', '))}${d.reasons.length ? ' · ' + esc(d.reasons.join(', ')) : ''}</div>`;
     return `<div class="item"><div><div class="d">${dateK(k)}</div>${sub}</div><div style="text-align:right">${right}</div></div>`;
   }).join('') : '<div class="empty">이 달의 출결 기록이 없어요.</div>';
+
+  // 셔틀 (지금 시간표)
+  const sh = (D.shuttle || []).filter(x => x.student_id === kid);
+  const WD = ['일','월','화','수','목','금','토'], t12 = t => { if (!t) return ''; const [h, mi] = t.split(':').map(Number); return `${h > 12 ? h - 12 : h}:${String(mi).padStart(2, '0')}`; };
+  $('shCard').classList.toggle('hidden', !sh.length);
+  $('shList').innerHTML = [...new Set(sh.map(x => x.weekday))].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => {
+    const i = sh.find(x => x.weekday === d && x.dir === 'in'), o = sh.find(x => x.weekday === d && x.dir === 'out');
+    return `<div class="item"><div class="d" style="min-width:34px">${WD[d]}</div><div style="flex:1;text-align:right;line-height:1.7">
+      ${i ? `<div><span class="tag ok">등원 ${t12(i.time) || '-'}</span> ${esc(i.place || '')}</div>` : ''}
+      ${o ? `<div><span class="tag gray">하원 ${t12(o.slot) || '-'} 출발</span> ${esc(o.place || '')}</div>` : ''}</div></div>`;
+  }).join('');
 
   // 보강
   const mks = D.makeups.filter(x => x.student_id === kid);
