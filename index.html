@@ -1277,15 +1277,21 @@ async function loadMkBy() {
   if (!isOwner()) { $('mkByCard').classList.add('hidden'); return; }
   const ym = $('mkByMonth') ? $('mkByMonth').value : kstDate().slice(0, 7);
   const from = ym + '-01', to = addDays(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 1)).toISOString().slice(0, 10), -1);
-  const { data, error } = await sb.from('makeup_lessons').select('done_by,online,by_kind,scheduled_at,missed_on').eq('done', true)
+  const { data, error } = await sb.from('makeup_lessons').select('student_id,class_id,done_by,online,by_kind,scheduled_at,missed_on').eq('done', true)
     .or(`and(scheduled_at.gte.${from}T00:00:00+09:00,scheduled_at.lt.${addDays(to, 1)}T00:00:00+09:00),and(scheduled_at.is.null,missed_on.gte.${from},missed_on.lte.${to})`);
   if (error) { $('mkByCard').classList.add('hidden'); return; }
-  const cnt = {}; (data || []).forEach(x => { const k = kindOf(x) || x.done_by ? mkByLabel(x) : '선생님 미기록'; cnt[k] = (cnt[k] || 0) + 1; });
-  const rows = Object.entries(cnt).sort((a, b) => b[1] - a[1]);
+  const grp = {}; (data || []).forEach(x => { const k = kindOf(x) || x.done_by ? mkByLabel(x) : '선생님 미기록'; (grp[k] = grp[k] || []).push(x); });
+  const rows = Object.entries(grp).map(([k, l]) => [k, l.length, l]).sort((a, b) => b[1] - a[1]);
+  const when = x => x.scheduled_at ? md(kstDate(new Date(x.scheduled_at))) : '-';
   $('mkByCard').classList.remove('hidden');
   $('mkByCard').innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">선생님별 보강 <span class="muted" style="font-weight:500;font-size:13px">(완료 · 원장만 보여요)</span></h3>
     <input type="month" id="mkByMonth" value="${ym}" onchange="loadMkBy()"></div>
-    ${rows.length ? `<div class="row" style="gap:8px">${rows.map(([k, n]) => `<span class="tag" style="font-size:14px;padding:7px 12px;${k === '선생님 미기록' ? 'background:#FFF4E5;color:#B54708' : ''}">${esc(k)} <b>${n}건</b></span>`).join('')}</div>` : '<p class="muted" style="margin:0">이 달 완료된 보강이 없어요.</p>'}`;
+    ${rows.length ? `<div class="row" style="gap:8px">${rows.map(([k, n]) => `<span class="tag" style="font-size:14px;padding:7px 12px;${k === '선생님 미기록' ? 'background:#FFF4E5;color:#B54708' : ''}">${esc(k)} <b>${n}건</b></span>`).join('')}</div>
+      <div class="scroll" style="margin-top:12px"><table><thead><tr><th>보강</th><th>학생</th><th>반</th><th>보강일</th><th>결석일</th></tr></thead><tbody>
+      ${rows.map(([k, n, l]) => l.sort((a, b) => (a.scheduled_at || a.missed_on).localeCompare(b.scheduled_at || b.missed_on)).map((x, i) => `<tr${i === 0 ? ' style="border-top:2px solid var(--line)"' : ''}>
+        <td>${i === 0 ? `<b${k === '선생님 미기록' ? ' style="color:#B54708"' : ''}>${esc(k)}</b> <span class="muted">${n}건</span>` : ''}</td>
+        <td><b>${esc(stu(x.student_id).name)}</b></td><td>${esc(x.class_id ? clsName(x.class_id) : '')}</td><td>${when(x)}</td><td>${md(x.missed_on)}</td></tr>`).join('')).join('')}
+      </tbody></table></div>` : '<p class="muted" style="margin:0">이 달 완료된 보강이 없어요.</p>'}`;
 }
 let MK = [], MKSENT = {};
 // 보강 일시를 정하면 저장하고 학부모에게 알릴지 물어봄
@@ -1321,10 +1327,10 @@ async function loadMakeup() {
     const sent = await sb.from('parent_messages').select('ref_id,created_at').eq('kind', 'makeup').in('ref_id', list.map(x => x.id)).order('created_at');
     (sent.data || []).forEach(m => MKSENT[m.ref_id] = m.created_at);
   }
-  $('makeupList').innerHTML = list.length ? `<table><thead><tr><th>학생</th><th>반</th><th>결석일</th><th>보강 일시</th><th>학부모 알림</th><th>보강 선생님</th><th>메모</th><th></th></tr></thead><tbody>
+  $('makeupList').innerHTML = list.length ? `<table><thead><tr><th>학생</th><th>반</th><th>결석일</th><th>보강 일시</th>${mkMode === 'done' ? '' : '<th>학부모 알림</th>'}<th>보강 선생님</th><th>메모</th><th></th></tr></thead><tbody>
     ${list.map(x => `<tr><td><b>${esc(stu(x.student_id).name)}</b></td><td>${esc(clsName(x.class_id))}</td><td>${md(x.missed_on)}</td>
       <td><input type="datetime-local" value="${toLocalInput(x.scheduled_at)}" onchange="mkDate('${x.id}',this.value)"></td>
-      <td style="white-space:nowrap">${MKSENT[x.id] ? `<span class="tag ok" title="마지막으로 보낸 때">${fmtDT(MKSENT[x.id])}</span><br>` : ''}<button class="small" onclick="mkNotify('${x.id}')">${MKSENT[x.id] ? '다시 알림' : '알림 보내기'}</button></td>
+      ${x.done ? '' : `<td style="white-space:nowrap">${MKSENT[x.id] ? `<span class="tag ok" title="마지막으로 보낸 때">${fmtDT(MKSENT[x.id])}</span><br>` : ''}<button class="small" onclick="mkNotify('${x.id}')">${MKSENT[x.id] ? '다시 알림' : '알림 보내기'}</button></td>`}
       <td>${mkBySelect(x)}</td>
       <td><input value="${esc(x.memo)}" placeholder="메모" onchange="saveMakeup('${x.id}',{memo:this.value})"></td>
       <td style="text-align:right">${x.done ? `<button class="small" onclick="saveMakeup('${x.id}',{done:false},true)">대기로 되돌리기</button>` : `<button class="small primary" onclick="saveMakeup('${x.id}',{done:true},true)">완료</button>`}</td></tr>`).join('')}
