@@ -280,7 +280,7 @@ function render() {
   // 보강
   const mks = D.makeups.filter(x => x.student_id === kid);
   $('mkList').innerHTML = mks.length ? mks.map(x => `<div class="item"><div><div class="d">${esc(x.class || '보강')}</div>
-      <div class="muted">${dateK(x.missed_on)} 결석분</div></div>
+      <div class="muted">${dateK(x.missed_on)} 결석분${x.by ? ` · 보강: ${esc(x.by)}` : ''}</div></div>
       <div style="text-align:right">${x.done ? '<span class="tag ok">보강 완료</span>' : x.scheduled_at ? `<span class="tag gray">${dtK(x.scheduled_at)}</span>` : '<span class="tag bad">일정 조율 중</span>'}</div></div>`).join('')
     : '<div class="empty">보강 일정이 없어요.</div>';
 
