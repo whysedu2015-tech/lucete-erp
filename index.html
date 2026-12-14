@@ -829,9 +829,12 @@ async function editPlan(isNew) {
 // 학생 추가 (여러 요일 한 번에, 등원·하원 같이)
 async function addRide() {
   if (!shPlan()) return toast('먼저 시간표를 만들어 주세요');
-  const studs = S.students.filter(s => s.status === 'active').sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  setTimeout(arFilter, 0);
   const v = await modal('셔틀 학생 추가', `
-    <label style="margin-top:0">학생</label><select id="arStu" class="full" onchange="const c=cls(stu(this.value).class_id);document.querySelectorAll('input[name=arDay]').forEach(x=>x.checked=!!c&&(c.weekdays||[]).includes(+x.value))"><option value="">학생을 골라 주세요</option>${studs.map(s => `<option value="${s.id}">${esc(s.name)} · ${esc(s.class_id ? clsName(s.class_id) : '반 없음')}</option>`).join('')}</select>
+    <label style="margin-top:0">학생 <span class="muted">(이름을 치면 바로 찾아져요)</span></label>
+    <input id="arQ" class="full" placeholder="예: 김로 / Roy" autocomplete="off" oninput="arFilter()" onkeydown="if(event.key==='Enter'){event.preventDefault();const o=$('arStu').options[0];if(o){$('arStu').value=o.value;arPick()}}">
+    <select id="arStu" class="full" size="6" style="margin-top:6px;height:auto" onchange="arPick()"></select>
+    <div id="arPicked" class="muted" style="margin-top:4px"></div>
     <label>요일 <span class="muted">(학생을 고르면 수업 요일이 체크돼요)</span></label>${dayChips('arDay', [SH.wd])}
     <h4 style="margin:16px 0 0"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="arIn" checked>등원</label></h4>
     <div class="grid-form"><div><label>호차</label><select id="arInCar">${carOpts(1)}</select></div><div><label>수업 시간</label><input id="arInSlot" type="time"></div>
@@ -851,6 +854,20 @@ async function addRide() {
     if (v.out) rows.push({ academy_id: academy.id, plan_id: SH.planId, student_id: v.sid, weekday: d, dir: 'out', car: v.oc, slot: v.os, ride_time: null, place: v.op, sort: 999 });
   });
   shRun([sb.from('shuttle_rides').insert(rows)], `${stu(v.sid).name} 학생을 넣었어요`);
+}
+// 학생 추가 창: 이름(한글·영어)으로 거르기
+function arFilter() {
+  const q = $('arQ').value.trim().toLowerCase().replace(/\s/g, '');
+  const list = S.students.filter(s => s.status === 'active' && (!q || s.name.toLowerCase().replace(/\s/g, '').includes(q)))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  const cur = $('arStu').value;
+  $('arStu').innerHTML = list.map(s => `<option value="${s.id}" ${s.id === cur ? 'selected' : ''}>${esc(s.name)} · ${esc(s.class_id ? clsName(s.class_id) : '반 없음')}</option>`).join('');
+}
+function arPick() {
+  const s = stu($('arStu').value); if (!s.id) return;
+  $('arPicked').innerHTML = `고른 학생: <b style="color:var(--text)">${esc(s.name)}</b> · ${esc(s.class_id ? clsName(s.class_id) : '반 없음')}`;
+  const c = cls(s.class_id);
+  document.querySelectorAll('input[name=arDay]').forEach(x => x.checked = !!c && (c.weekdays || []).includes(+x.value));
 }
 // 한 줄 고치기
 async function editRide(id) {
