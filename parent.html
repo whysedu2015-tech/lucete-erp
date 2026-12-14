@@ -119,7 +119,7 @@
     </section>
 
     <section id="tab-mk" class="hidden">
-      <div class="card"><h3>보강 일정</h3><div id="mkList"></div></div>
+      <div class="card"><h3>학원에서 온 메시지</h3><div id="mkList"></div></div>
     </section>
 
     <section id="tab-perf" class="hidden">
@@ -139,7 +139,7 @@
   </main>
   <nav>
     <button data-tab="att" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>출결</button>
-    <button data-tab="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg>보강</button>
+    <button data-tab="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>메시지</button>
     <button data-tab="perf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>수행</button>
     <button data-tab="test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2zM4 19a2 2 0 0 1 2-2h12"/></svg>단어시험</button>
     <button data-tab="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>공지</button>
@@ -250,10 +250,9 @@ function render() {
   });
   const keys = Object.keys(days).sort().reverse();
   const nPresent = keys.filter(k => days[k].present).length, nAbsent = keys.filter(k => !days[k].present && days[k].absent.length).length;
-  const mk = D.makeups.filter(x => x.student_id === kid && !x.done).length;
+  $('attSum').style.gridTemplateColumns = 'repeat(2,1fr)';
   $('attSum').innerHTML = `<div><span class="muted">출석</span><b style="color:var(--ok)">${nPresent}</b></div>
-    <div><span class="muted">결석</span><b style="color:var(--bad)">${nAbsent}</b></div>
-    <div><span class="muted">보강 대기</span><b>${mk}</b></div>`;
+    <div><span class="muted">결석</span><b style="color:var(--bad)">${nAbsent}</b></div>`;
   $('attList').innerHTML = keys.length ? keys.map(k => {
     const d = days[k];
     const first = d.ins.sort()[0], last = d.outs.sort().slice(-1)[0];
@@ -277,12 +276,13 @@ function render() {
       ${o ? `<div><span class="tag gray">하원 ${t12(o.slot) || '-'} 출발</span> ${esc(o.place || '')}</div>` : ''}</div></div>`;
   }).join('');
 
-  // 보강
-  const mks = D.makeups.filter(x => x.student_id === kid);
-  $('mkList').innerHTML = mks.length ? mks.map(x => `<div class="item"><div><div class="d">${esc(x.class || '보강')}</div>
-      <div class="muted">${dateK(x.missed_on)} 결석분</div></div>
-      <div style="text-align:right">${x.done ? '<span class="tag ok">보강 완료</span>' : x.scheduled_at ? `<span class="tag gray">${dtK(x.scheduled_at)}</span>` : '<span class="tag bad">일정 조율 중</span>'}</div></div>`).join('')
-    : '<div class="empty">보강 일정이 없어요.</div>';
+  // 메시지: 학원이 보낸 개별 알림 (보강 일정, 셔틀 변경 등)
+  const KIND = { makeup: ['보강', 'ok'], shuttle: ['셔틀', 'gray'] };
+  const msgs = (D.messages || []).filter(x => x.student_id === kid);
+  $('mkList').innerHTML = msgs.length ? msgs.map(x => { const [l, c] = KIND[x.kind] || ['알림', 'gray'];
+    return `<div class="item" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="tag ${c}">${l}</span><span class="muted">${dtK(x.at)}</span></div>
+      <div style="margin-top:6px;line-height:1.6;white-space:pre-wrap">${esc(x.body)}</div></div>`; }).join('')
+    : '<div class="empty">학원에서 온 메시지가 없어요.</div>';
 
   // 수행 기록: 항목별로 묶어서, 통과 못 한 기록은 빨간색, 재시로 통과하면 주황색
   document.querySelectorAll('.monLabel2').forEach(e => e.textContent = `${y}년 ${m}월`);
