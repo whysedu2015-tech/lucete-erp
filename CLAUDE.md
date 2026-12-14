@@ -33,3 +33,4 @@
 - 셔틀 시간표: `shuttle_plans`(판: 이름·시작일, 시작일 지난 가장 최근 판 = 지금 시간표) + `shuttle_rides`(학생·요일·등원/하원·호차·slot·ride_time·장소). 등원 slot=수업 시간, ride_time=태우는 시간 / 하원 slot=출발 시간. 보기는 모두, 고치기는 원장·행정(can_see_money). 새 판은 보고 있는 판을 복사. 퇴원생은 화면에서 자동 제외. 학부모 앱은 parent_overview의 'shuttle'(16 SQL).
 - 셔틀 하루 변경: `shuttle_changes`(학생·날짜·등원/하원, 시간·장소·호차 또는 cancel=안 탐). 학부모 알림은 `parent_messages`에 한 줄 넣으면 Database Webhook(INSERT) → send-push가 그 학생 학부모에게 푸시 (18 SQL). 한 명 고칠 때 알림 기본 켜짐, 일괄 수정은 기본 꺼짐. 화면 문구는 "알림을 보냈어요 (알림을 켠 분께 가요)"처럼 푸시를 켠 학부모에게만 간다는 걸 밝힌다.
 - 보강한 선생님: `makeup_lessons.done_by`(선생님) 또는 `by_kind`('video' 화상수업 / 'class2' 수업2, 20 SQL), 보강 목록에서 언제든 고름. 선생님 직함은 `teachers.title`(원장이 설정에서, rpc set_teacher_title), 비어 있으면 원장/선생님. 선생님별 보강 건수는 원장만. 학부모 앱에는 누가 보강했는지 보이지 않는다.
+- 로그인 화면: 제목은 만델라 명언 + 원장님이 정한 문구. 기능 꼬리표는 위쪽 메뉴(nav)에서 자동으로 만든다 — 새 메뉴를 추가하면 `heroChips()`의 NAME에 보여 줄 이름만 넣는다 (사람·설정은 뺌, '학부모 앱 알림'은 항상 끝에).

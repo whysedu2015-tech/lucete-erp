@@ -53,8 +53,9 @@
   .auth-wrap{min-height:100vh;display:flex;flex-wrap:wrap}
   .auth-hero{flex:1 1 420px;background:var(--navy);color:#fff;padding:56px 56px 48px;display:flex;flex-direction:column;justify-content:space-between;gap:40px;position:relative;overflow:hidden}
   .auth-hero img.logo{width:240px;height:auto;display:block;position:relative;z-index:1}
-  .auth-hero h1{font-size:40px;line-height:1.3;font-weight:900;margin:0;position:relative;z-index:1;letter-spacing:-.02em}
+  .auth-hero h1{font-size:36px;line-height:1.3;font-weight:900;margin:0;position:relative;z-index:1;letter-spacing:-.02em}
   .auth-hero h1 em{font-style:normal;color:#FF5A5F}
+  .auth-hero .cite{color:#8E97B5;font-size:15px;margin-top:10px;position:relative;z-index:1}
   .auth-hero p{color:#C9CFE3;font-size:17px;line-height:1.7;margin:16px 0 0;position:relative;z-index:1}
   .auth-hero .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:28px;position:relative;z-index:1}
   .auth-hero .chips span{padding:7px 14px;border-radius:99px;background:var(--navy2);color:#DCE3FF;font-size:14px;font-weight:500}
@@ -221,9 +222,10 @@
     </svg>
     <img class="logo" src="assets/logo-white.png" alt="루체테어학원">
     <div>
-      <h1>학원 운영을<br><em>한 곳에서</em> 깔끔하게</h1>
-      <p>등원·하원부터 보강, 상담, 수강료까지.<br>선생님은 반 출석만, 원장님은 한눈에.</p>
-      <div class="chips"><span>태블릿 출석</span><span>반별 출석부</span><span>보강 관리</span><span>상담 기록</span><span>수강료</span></div>
+      <h1>교육은 세상을 바꿀 수 있는<br><em>가장 강력한 무기</em>입니다!</h1>
+      <div class="cite">— 넬슨 만델라</div>
+      <p>오늘도 우리 아이들은 선생님들의 노력으로 자신감을 얻게 되고<br>세상을 바꿀 인재들로 자라납니다.</p>
+      <div class="chips" id="heroChips"></div>
     </div>
     <div class="foot">단어테스트와 같은 계정으로 로그인해요</div>
   </div>
@@ -1030,6 +1032,15 @@ async function shuttleLinesOf(sid) {
       <br><span style="visibility:hidden"><b>${DAY[d]}</b> · </span>${o ? `하원 <b>${tH(o.slot) || '-'}</b> ${esc(o.place || '')} <span class="muted">(${o.car}호차)</span>` : '<span class="muted">하원 없음</span>'}</div>`;
   }).join('<div style="height:6px"></div>') + `<div class="muted" style="margin-top:4px">${esc(cur.name)} 시간표</div>`;
 }
+
+// 로그인 화면 기능 꼬리표: 위쪽 메뉴에서 자동으로 만듦 (메뉴가 늘면 같이 늘어남)
+(function heroChips() {
+  const NAME = { today: '태블릿 출석', monthly: '반별 출석부', makeup: '보강 관리', counsel: '상담 기록', perf: '수행 기록', shuttle: '셔틀 시간표', tuition: '수강료', notice: '공지' };
+  const SKIP = ['people', 'settings'];
+  const list = [...document.querySelectorAll('nav [data-tab]')].filter(b => !SKIP.includes(b.dataset.tab)).map(b => NAME[b.dataset.tab] || b.textContent.trim());
+  list.push('학부모 앱 알림');
+  const el = document.getElementById('heroChips'); if (el) el.innerHTML = list.map(x => `<span>${esc(x)}</span>`).join('');
+})();
 
 // 탭
 let currentTab = 'today';
