@@ -1318,13 +1318,13 @@ async function loadMkBy() {
       </tbody></table></div>` : '<p class="muted" style="margin:0">이 달 완료된 보강이 없어요.</p>'}`;
 }
 let MK = [], MKSENT = {};
-// 보강 일시를 정하면 저장하고 학부모에게 알릴지 물어봄
+// 보강 일시 저장 (알림은 [알림 보내기] 버튼으로만)
 async function mkDate(id, v) {
   const iso = v ? new Date(v + '+09:00').toISOString() : null;
   const { error } = await sb.from('makeup_lessons').update({ scheduled_at: iso }).eq('id', id);
   if (error) return toast(errText(error));
   const x = MK.find(m => m.id === id); if (x) x.scheduled_at = iso;
-  if (iso) await mkNotify(id); else toast('저장했어요');
+  toast(iso ? '저장했어요 · 학부모에게 알리려면 [알림 보내기]를 눌러 주세요' : '저장했어요');
   loadMakeup();
 }
 const mkWhen = iso => { const d = new Date(iso); const ymd = kstDate(d); const [h, m] = hm(iso).split(':').map(Number);
