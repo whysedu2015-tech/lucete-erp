@@ -1,5 +1,5 @@
 // 학부모 앱 푸시 알림 보내기 (Supabase Edge Function: send-push)
-// Database Webhook이 attendance(추가·수정), notices(추가), perf_records(재시 날짜) 변경을 알려 주면
+// Database Webhook이 attendance(추가·수정), notices(추가), perf_records(재시 날짜), parent_messages(추가, 셔틀 변경 등) 변경을 알려 주면
 // 해당 학부모(또는 학원 전체)의 휴대폰으로 푸시 알림을 보내요.
 //
 // 필요한 Secrets (Edge Functions > Secrets):
@@ -68,6 +68,14 @@ Deno.serve(async (req) => {
     let item = '';
     if (ses) { const { data: it } = await db.from('perf_items').select('name').eq('id', ses.item_id).maybeSingle(); item = it?.name || ''; }
     body = `${s.name} 학생 ${item}${ses?.label ? `(${ses.label})` : ''} ${which}이 있어요 · ${ymdK(day)}`;
+  } else if (table === 'parent_messages' && type === 'INSERT' && r) {
+    // 관리 화면에서 '학부모에게 알림 보내기'로 넣은 알림 (셔틀 변경 등)
+    const { data: s } = await db.from('students').select('parent_phone, academy_id').eq('id', r.student_id).maybeSingle();
+    if (!s) return json({ skip: 'no student' });
+    academyId = s.academy_id; phone = digits(s.parent_phone);
+    if (phone.length < 4) return json({ skip: 'no phone' });
+    body = String(r.body || '').slice(0, 300);
+    if (!body) return json({ skip: 'empty' });
   } else if (table === 'notices' && type === 'INSERT' && r) {
     academyId = r.academy_id;
     body = `[공지] ${r.title}`;
