@@ -16,6 +16,7 @@
 - 파일을 줄 때는 **어디에 붙여 넣는지**(SQL Editor인지, Edge Functions 코드 편집기인지) 파일마다 따로 분명히 안내한다. .sql은 SQL Editor, .ts는 Edge Functions (Supabase 코드를 SQL Editor에 붙여 넣은 적 있음).
 - 예약 작업(pg_cron)은 `cron.job` 표를 직접 update하면 permission denied가 난다. 끄기는 `select cron.unschedule('이름');`, 켜기는 `select cron.schedule(...)`로 안내한다.
 - 앱을 고쳐 올린 뒤에는 브라우저가 옛 버전을 보여줄 수 있으니 Ctrl + Shift + R 새로고침을 안내한다.
+- 칸에 **새 값**(예: attendance.method 'past')을 쓰기 시작할 때는 그 칸의 check 제약(허용 값 목록)을 먼저 확인하고, 필요하면 SQL로 넓힌다 (지난 날짜 출석이 'attendance_method_check' 오류로 저장 안 된 적 있음).
 
 ## 구조
 - `index.html` 관리 페이지(원장·선생님), `kiosk.html` 출석 태블릿, `parent.html` 학부모 앱(웹앱 푸시), `sw.js` 푸시용 서비스 워커, `config.js` Supabase 공개 키
