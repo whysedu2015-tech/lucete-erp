@@ -1257,20 +1257,22 @@ const toLocalInput = iso => iso ? new Date(new Date(iso).getTime() + 9 * 36e5).t
 // 보강한 선생님: 화상수업 + 승인된 선생님 (이름 + 직함)
 const tTitle = t => t.title || (t.role === 'owner' ? '원장' : '선생님');
 const tLabel = t => `${t.name} ${tTitle(t)}`;
-const mkByLabel = x => x.online ? '화상수업' : x.done_by ? (S.teachers.find(t => t.id === x.done_by) ? tLabel(S.teachers.find(t => t.id === x.done_by)) : '(삭제된 선생님)') : '';
+const BY_KIND = { video: '화상수업', class2: '수업2' };
+const kindOf = x => x.by_kind || (x.online ? 'video' : '');
+const mkByLabel = x => kindOf(x) ? BY_KIND[kindOf(x)] : x.done_by ? (S.teachers.find(t => t.id === x.done_by) ? tLabel(S.teachers.find(t => t.id === x.done_by)) : '(삭제된 선생님)') : '';
 const mkBySelect = x => `<select onchange="setMkBy('${x.id}',this.value)" style="min-width:150px"><option value="">${x.done ? '선생님 고르기' : '미정'}</option>
-  <option value="video" ${x.online ? 'selected' : ''}>화상수업</option>
-  ${S.teachers.filter(t => t.status === 'approved' || t.id === x.done_by).map(t => `<option value="${t.id}" ${!x.online && t.id === x.done_by ? 'selected' : ''}>${esc(tLabel(t))}</option>`).join('')}</select>`;
-function setMkBy(id, v) { saveMakeup(id, v === 'video' ? { online: true, done_by: null } : { online: false, done_by: v || null }); }
+  ${Object.entries(BY_KIND).map(([k, l]) => `<option value="${k}" ${kindOf(x) === k ? 'selected' : ''}>${l}</option>`).join('')}
+  ${S.teachers.filter(t => t.status === 'approved' || t.id === x.done_by).map(t => `<option value="${t.id}" ${!kindOf(x) && t.id === x.done_by ? 'selected' : ''}>${esc(tLabel(t))}</option>`).join('')}</select>`;
+function setMkBy(id, v) { saveMakeup(id, BY_KIND[v] ? { by_kind: v, online: v === 'video', done_by: null } : { by_kind: null, online: false, done_by: v || null }); }
 // 원장만: 이번 달(보강 일시 기준, 없으면 결석일) 선생님별 완료 보강 건수
 async function loadMkBy() {
   if (!isOwner()) { $('mkByCard').classList.add('hidden'); return; }
   const ym = $('mkByMonth') ? $('mkByMonth').value : kstDate().slice(0, 7);
   const from = ym + '-01', to = addDays(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 1)).toISOString().slice(0, 10), -1);
-  const { data, error } = await sb.from('makeup_lessons').select('done_by,online,scheduled_at,missed_on').eq('done', true)
+  const { data, error } = await sb.from('makeup_lessons').select('done_by,online,by_kind,scheduled_at,missed_on').eq('done', true)
     .or(`and(scheduled_at.gte.${from}T00:00:00+09:00,scheduled_at.lt.${addDays(to, 1)}T00:00:00+09:00),and(scheduled_at.is.null,missed_on.gte.${from},missed_on.lte.${to})`);
   if (error) { $('mkByCard').classList.add('hidden'); return; }
-  const cnt = {}; (data || []).forEach(x => { const k = x.online ? '화상수업' : x.done_by ? mkByLabel(x) : '선생님 미기록'; cnt[k] = (cnt[k] || 0) + 1; });
+  const cnt = {}; (data || []).forEach(x => { const k = kindOf(x) || x.done_by ? mkByLabel(x) : '선생님 미기록'; cnt[k] = (cnt[k] || 0) + 1; });
   const rows = Object.entries(cnt).sort((a, b) => b[1] - a[1]);
   $('mkByCard').classList.remove('hidden');
   $('mkByCard').innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">선생님별 보강 <span class="muted" style="font-weight:500;font-size:13px">(완료 · 원장만 보여요)</span></h3>
