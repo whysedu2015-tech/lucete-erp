@@ -346,7 +346,7 @@
           <div class="card">
             <h3>새 상담 기록</h3>
             <label for="cClass">반</label><select id="cClass" class="full"></select>
-            <label for="cStudent">학생</label><input id="cStudentQ" class="full" placeholder="🔍 이름으로 찾기 (예: 김로 / Roy)" autocomplete="off" style="margin-bottom:6px"><select id="cStudent" class="full"></select>
+            <label for="cStudent">학생</label><input id="cStudentQ" class="full" placeholder="🔍 이름으로 찾기 (예: 김로 / Roy)" autocomplete="off" style="margin-bottom:6px"><select id="cStudent" class="full" onchange="counselPhone()"></select><div id="cPhone" class="muted" style="margin-top:6px"></div>
             <label for="cDate">날짜</label><input id="cDate" type="date" class="full">
             <label for="cContent">내용</label><textarea id="cContent" class="full" style="min-height:200px" placeholder="상담 내용을 적어 주세요.&#10;휴대폰 통화 녹음의 요약을 복사해서 그대로 붙여 넣어도 돼요."></textarea>
             <p class="muted" style="margin:6px 0 0">💡 통화 상담은 휴대폰 통화 녹음 → 요약 → 복사 → 여기에 붙여 넣기 하면 편해요.</p>
@@ -1405,6 +1405,7 @@ function fillCounselStudents(selId, cid, first) {
   $(selId).innerHTML = `<option value="">${firstText}</option>` + list.map(s => `<option value="${s.id}">${esc(s.name)}${cid ? '' : ` (${esc(clsName(s.class_id))})`}</option>`).join('');
   if (list.some(s => s.id === keep)) $(selId).value = keep;
   else if (q && list.length) $(selId).value = list[0].id;   // 찾으면 첫 학생을 바로 고름
+  if (selId === 'cStudent') counselPhone();
 }
 // ---------- 상담 필요 (마지막 상담 후 45일, 기록이 없으면 등록일부터 45일) ----------
 const DUE_DAYS = 45;
@@ -1437,14 +1438,20 @@ function renderDue() {
   $('dueCard').innerHTML = `<div class="row" style="margin-bottom:8px"><h3 style="margin:0" class="grow">상담 필요 학생 <span class="muted" style="font-weight:500">마지막 상담 후 ${DUE_DAYS}일이 지났거나, 기록 없이 등록 후 ${DUE_DAYS}일이 지난 학생</span></h3><b style="color:var(--bad)">${DUE.length}명</b></div>
     ${DUE.length ? ds.map(d => `<div class="dayhead">${esc(d.title)}<span class="muted">${d.groups.reduce((t, g) => t + g.list.length, 0)}명</span></div>${d.groups.map(g => `
       <details class="grp" data-g="due_${g.id}"><summary><b>${esc(g.title)}</b><span class="muted grow">${g.list.length}명 · ${g.list.map(x => esc(x.s.name)).slice(0, 6).join(', ')}${g.list.length > 6 ? ' …' : ''}</span></summary>
-      <div class="scroll"><table><tbody>${g.list.map(x => `<tr><td><b>${esc(x.s.name)}</b></td><td class="muted">${dueText(x)}</td><td style="text-align:right"><button class="small primary" onclick="startCounsel('${x.s.id}')">상담 기록하기</button></td></tr>`).join('')}</tbody></table></div></details>`).join('')}`).join('')
+      <div class="scroll"><table><tbody>${g.list.map(x => `<tr><td><b>${esc(x.s.name)}</b></td><td>${telLink(x.s.parent_phone)}</td><td class="muted">${dueText(x)}</td><td style="text-align:right"><button class="small primary" onclick="startCounsel('${x.s.id}')">상담 기록하기</button></td></tr>`).join('')}</tbody></table></div></details>`).join('')}`).join('')
       : '<p class="muted" style="margin:0">지금은 상담할 학생이 없어요. 👍</p>'}`;
+}
+// 전화번호: 누르면 휴대폰에서 바로 전화
+const telLink = p => p ? `<a href="tel:${esc(String(p).replace(/[^\d+]/g, ''))}" style="white-space:nowrap">📞 ${esc(p)}</a>` : '<span class="muted">번호 없음</span>';
+function counselPhone() {
+  const s = stu($('cStudent').value), el = $('cPhone'); if (!el) return;
+  el.innerHTML = s.id ? `학부모 ${telLink(s.parent_phone)}${s.student_phone ? ` · 학생 ${telLink(s.student_phone)}` : ''}` : '';
 }
 function startCounsel(sid) {
   const st = stu(sid), cid = st.class_id || '';
   $('cClass').value = S.classes.some(c => c.id === cid) ? cid : ''; $('cStudentQ').value = '';
   fillCounselStudents('cStudent', $('cClass').value, $('cClass').value ? '학생을 고르세요' : '먼저 반을 고르세요');
-  $('cStudent').value = sid; $('cDate').value = kstDate();
+  $('cStudent').value = sid; $('cDate').value = kstDate(); counselPhone();
   $('cContent').focus(); $('cContent').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function initCounsel() {
