@@ -316,7 +316,7 @@ function render() {
     : '<div class="empty">아직 받은 리포트가 없어요.</div>';
 
   // 메시지: 학원이 보낸 개별 알림 (보강 일정, 셔틀 변경 등)
-  const KIND = { makeup: ['보강', 'ok'], shuttle: ['셔틀', 'gray'], report: ['리포트', 'ok'] };
+  const KIND = { makeup: ['보강', 'ok'], shuttle: ['셔틀', 'gray'], report: ['리포트', 'ok'], msg: ['메시지', 'ok'] };
   const msgs = (D.messages || []).filter(x => x.student_id === kid);
   $('mkList').innerHTML = msgs.length ? msgs.map(x => { const [l, c] = KIND[x.kind] || ['알림', 'gray'];
     return `<div class="item" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="tag ${c}">${l}</span><span class="muted">${dtK(x.at)}</span></div>

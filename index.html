@@ -119,6 +119,8 @@
   .sh-row.out .t{color:#5D6373}
   .sh-carinfo{display:flex;flex-wrap:wrap;gap:4px 16px;margin:-4px 0 10px;font-size:14px;color:var(--sub,#5D6373)}
   .sh-carinfo.can{cursor:pointer;border-radius:8px;padding:4px 6px;margin-left:-6px} .sh-carinfo.can:hover{background:#F5F6F9}
+  .msg-to{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px;max-height:220px;overflow:auto} .msg-chip{display:inline-flex;gap:4px;align-items:center;padding:4px 10px;border:1px solid #D0D4DD;border-radius:999px;font-size:14px;margin:0;color:var(--text)} .msg-chip.off{opacity:.45;text-decoration:line-through} .msg-chip input{width:16px;height:16px;min-height:auto}
+  .msg-found{display:flex;flex-direction:column;gap:2px;margin-top:4px} .msg-found a{padding:6px 8px;border-radius:8px;text-decoration:none;color:var(--text)} .msg-found a:hover{background:#F5F6F9}
   .sh-sep{width:1px;background:#D0D4DD;margin:4px 4px} .sh-days button.grp{font-weight:700} .sh-dtag{background:#E8EEFF;color:#2B4ACB}
   .sh-pen{font-size:13px;color:#8A8F9C} .sh-carinfo.can:hover .sh-pen{color:var(--navy,#1B2340);font-weight:700}
   .sh-row.can{cursor:pointer} .sh-row.can:hover{background:#FAFAFC}
@@ -426,9 +428,20 @@
           <label for="nBody">내용</label><textarea id="nBody" class="full" style="min-height:140px"></textarea>
           <p class="muted">올리면 학부모 앱에 바로 보이고, 알림을 켠 학부모에게 푸시 알림이 가요.</p>
           <button class="primary full" id="nBtn" onclick="addNotice()">공지 올리기</button>
+        </div>
+        <div class="card" id="msgCard">
+          <h3>학생·반 메시지</h3>
+          <p class="muted" style="margin-top:0">고른 학생의 학부모 앱 '메시지' 탭으로 가요 (알림을 켠 분께는 푸시도 가요).</p>
+          <div class="chips" id="msgMode"><label><input type="radio" name="msgMode" value="class" checked onchange="msgPicker()">반</label><label><input type="radio" name="msgMode" value="stu" onchange="msgPicker()">학생</label><label><input type="radio" name="msgMode" value="car" onchange="msgPicker()">셔틀 호차</label></div>
+          <div id="msgPick" style="margin-top:8px"></div>
+          <div class="row" style="justify-content:space-between;margin-top:12px"><b>받는 학생 <span id="msgN">0</span>명</b><a href="#" onclick="MSG.sel.clear();msgRender();return false" class="muted">모두 지우기</a></div>
+          <div id="msgTo" class="msg-to"></div>
+          <label for="msgBody">내용 <span class="muted">({이름}을 쓰면 학생마다 이름이 들어가요)</span></label>
+          <textarea id="msgBody" class="full" style="min-height:120px" placeholder="예: {이름} 학부모님, 내일은 교재를 꼭 챙겨 주세요."></textarea>
+          <button class="primary full" id="msgBtn" onclick="sendMsg()">메시지 보내기</button>
         </div></div>
         <div class="main-col"><div class="card"><h3>올린 공지</h3><div id="noticeList"></div></div>
-          <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h3 style="margin:0">학부모 개별 알림 기록 <span class="muted" style="font-weight:500;font-size:13px">(보강 일정·셔틀 변경)</span></h3>
+          <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h3 style="margin:0">학부모 개별 알림 기록 <span class="muted" style="font-weight:500;font-size:13px">(메시지·보강·셔틀·리포트)</span></h3>
             <input id="pmQ" placeholder="🔍 학생 이름" autocomplete="off" style="width:150px" oninput="clearTimeout(window.pmT);window.pmT=setTimeout(renderPm,200)"></div><div id="pmList"></div></div></div>
       </div>
     </section>
@@ -2867,14 +2880,67 @@ async function loadPm() {
 }
 function renderPm() {
   const q = ($('pmQ').value || '').trim().toLowerCase().replace(/\s/g, '');
-  const KIND = { makeup: '보강', shuttle: '셔틀' };
+  const KIND = { makeup: '보강', shuttle: '셔틀', report: '리포트', msg: '메시지' };
   const list = PM.filter(m => !q || nameHit(stu(m.student_id), q));
   $('pmList').innerHTML = list.length ? list.map(m => `<div style="padding:12px 0;border-bottom:1px solid #ECEDF1">
       <div class="row" style="justify-content:space-between"><span><span class="tag">${KIND[m.kind] || '알림'}</span> <b>${esc(stu(m.student_id).name)}</b></span><span class="muted">${fmtDT(m.created_at)} · ${esc(tName(m.created_by))}</span></div>
       <div style="margin-top:6px;line-height:1.6">${esc(m.body)}</div></div>`).join('') : '<p class="muted">보낸 개별 알림이 없어요.</p>';
 }
+// 학생·반 메시지: 반·학생·셔틀 호차로 받는 학생을 모은 뒤 체크를 빼서 제외
+const MSG = { sel: new Map(), rides: null };
+const msgName = s => s.name.replace(/\s*\(.*$/, '').trim();
+const classStudents = cid => activeStudents().filter(s => s.class_id === cid || S.sc.some(x => x.student_id === s.id && x.class_id === cid));
+function msgAdd(list) { list.forEach(s => { if (!MSG.sel.has(s.id)) MSG.sel.set(s.id, true); }); msgRender(); }
+function msgRender() {
+  const ids = [...MSG.sel.keys()].filter(id => S.students.some(s => s.id === id));
+  $('msgTo').innerHTML = ids.length ? ids.map(id => { const s = stu(id); return `<label class="msg-chip ${MSG.sel.get(id) ? '' : 'off'}"><input type="checkbox" ${MSG.sel.get(id) ? 'checked' : ''} onchange="MSG.sel.set('${id}',this.checked);msgRender()">${esc(s.name)} <span class="muted">${esc(s.class_id ? clsName(s.class_id) : '')}</span></label>`; }).join('') : '<p class="muted" style="margin:6px 0">위에서 반·학생·호차를 골라 주세요. 체크를 풀면 그 학생은 빠져요.</p>';
+  $('msgN').textContent = ids.filter(id => MSG.sel.get(id)).length;
+}
+async function msgPicker() {
+  const mode = document.querySelector('input[name=msgMode]:checked').value, el = $('msgPick');
+  if (mode === 'class') {
+    el.innerHTML = `<div class="chips" style="flex-wrap:wrap">${S.classes.map(c => [c, classStudents(c.id).length]).filter(([, n]) => n).map(([c, n]) => `<label><input type="checkbox" onchange="this.checked?msgAdd(classStudents('${c.id}')):(classStudents('${c.id}').forEach(s=>MSG.sel.delete(s.id)),msgRender())">${esc(c.name)} <span class="muted">${n}</span></label>`).join('')}</div>`;
+  } else if (mode === 'stu') {
+    el.innerHTML = `<input id="msgQ" class="full" placeholder="이름을 치면 바로 찾아져요 (예: 김로 / Roy)" autocomplete="off" oninput="msgFind()"><div id="msgFound" class="msg-found"></div>`;
+    $('msgQ').focus();
+  } else {
+    el.innerHTML = '<p class="muted">셔틀 시간표를 읽는 중…</p>';
+    if (!MSG.rides) {
+      const pl = await sb.from('shuttle_plans').select('*'); const cur = pl.error ? null : curPlan(pl.data || []);
+      const r = cur ? await sb.from('shuttle_rides').select('student_id,car,weekday').eq('plan_id', cur.id) : { data: [] };
+      MSG.rides = r.data || [];
+    }
+    const cars = [...new Set(MSG.rides.map(r => r.car))].sort((a, b) => a - b);
+    const of = car => activeStudents().filter(s => MSG.rides.some(r => r.car === car && r.student_id === s.id));
+    window.msgCar = car => of(car);
+    el.innerHTML = cars.length ? `<div class="chips">${cars.map(c => `<label><input type="checkbox" onchange="this.checked?msgAdd(msgCar(${c})):(msgCar(${c}).forEach(s=>MSG.sel.delete(s.id)),msgRender())">${c}호차 <span class="muted">${of(c).length}</span></label>`).join('')}</div><p class="muted" style="margin:4px 0 0">지금 셔틀 시간표에서 그 차를 타는 학생 모두예요 (요일 상관없이).</p>` : '<p class="muted">지금 셔틀 시간표가 없어요.</p>';
+  }
+}
+function msgFind() {
+  const q = $('msgQ').value.trim().toLowerCase().replace(/\s/g, '');
+  const list = q ? activeStudents().filter(s => nameHit(s, q)).slice(0, 12) : [];
+  $('msgFound').innerHTML = list.map(s => `<a href="#" onclick="msgAdd([stu('${s.id}')]);$('msgQ').value='';msgFind();$('msgQ').focus();return false">+ ${esc(s.name)} <span class="muted">${esc(s.class_id ? clsName(s.class_id) : '')}</span></a>`).join('') || (q ? '<span class="muted">없어요</span>' : '');
+}
+async function sendMsg() {
+  const ids = [...MSG.sel.keys()].filter(id => MSG.sel.get(id) && S.students.some(s => s.id === id));
+  const body = $('msgBody').value.trim();
+  if (!ids.length) return toast('받는 학생을 골라 주세요');
+  if (!body) return toast('내용을 입력해 주세요');
+  const make = id => body.replace(/\{이름\}/g, msgName(stu(id)));
+  if (!await confirmBox('메시지 보내기', `<b>${ids.length}명</b>의 학부모님께 보낼까요?<div style="margin-top:10px;padding:10px 12px;background:#F5F6F9;border-radius:10px;white-space:pre-wrap;line-height:1.6">${esc(make(ids[0]))}</div><p class="muted" style="margin-bottom:0">위는 ${esc(stu(ids[0]).name)} 학생 예시예요. 학부모 앱 '메시지' 탭으로 가고, 알림을 켠 분께는 푸시도 가요.</p>`, '보내기')) return;
+  $('msgBtn').disabled = true;
+  let err = null;
+  for (let i = 0; i < ids.length; i += 200) {
+    const { error } = await sb.from('parent_messages').insert(ids.slice(i, i + 200).map(id => ({ academy_id: academy.id, student_id: id, kind: 'msg', body: make(id) })));
+    if (error) { err = error; break; }
+  }
+  $('msgBtn').disabled = false;
+  if (err) return toast('보내지 못했어요: ' + errText(err));
+  toast(`메시지 ${ids.length}건을 보냈어요 (알림을 켠 분께 가요)`);
+  $('msgBody').value = ''; MSG.sel.clear(); msgPicker(); msgRender(); loadPm();
+}
 async function loadNotices() {
-  loadPm();
+  loadPm(); msgPicker(); msgRender();
   const { data, error } = await sb.from('notices').select('*').order('created_at', { ascending: false }).limit(100);
   if (error) return toast(errText(error));
   $('noticeList').innerHTML = (data || []).map(n => `<div style="padding:14px 0;border-bottom:1px solid #ECEDF1">
