@@ -221,6 +221,12 @@ function openRp(id) {
   ov.scrollTop = 0; document.body.style.overflow = 'hidden';
 }
 function closeRp() { const ov = document.getElementById('rpView'); if (ov) ov.remove(); document.body.style.overflow = ''; }
+// 우리 아이가 타는 차의 기사님·동승 선생님 (누르면 전화)
+function carBox(cars) {
+  const tel = p => p ? ` <a href="tel:${esc(String(p).replace(/[^\d+]/g, ''))}" style="white-space:nowrap">📞 ${esc(p)}</a>` : '';
+  const list = (D.cars || []).filter(c => cars.includes(c.car) && (c.driver || c.teacher));
+  return list.length ? `<div style="margin-top:10px;padding:10px 12px;background:#F5F6F9;border-radius:12px;line-height:1.9">${list.map(c => `<div><b>${c.car}호차</b>${c.driver ? ` · 기사님 ${esc(c.driver)}${tel(c.driver_phone)}` : ''}${c.teacher ? ` · 선생님 ${esc(c.teacher)}${tel(c.teacher_phone)}` : ''}</div>`).join('')}</div>` : '';
+}
 async function load() {
   if (!token) return show('loginView');
   const { data, error } = await sb.rpc('parent_overview', { p_token: token, p_month: month + '-01' });
@@ -229,6 +235,7 @@ async function load() {
     toast('불러오지 못했어요. 잠시 후 다시 시도해 주세요.'); return;
   }
   D = data;
+  try { const c = await sb.rpc('parent_shuttle_cars', { p_token: token }); D.cars = c.error ? [] : (c.data || []); } catch { D.cars = []; }
   if (D.academy) { store.set('lucete_parent_academy', D.academy); setAppName(D.academy); }
   if (!kid || !D.students.some(s => s.id === kid)) kid = (D.students[0] || {}).id || null;
   show('mainView'); render(); renderPushBox();
@@ -288,9 +295,9 @@ function render() {
   $('shList').innerHTML = (shc.length ? `<div style="background:#FFF4E5;border-radius:12px;padding:10px 12px;margin-bottom:8px;color:#B54708;line-height:1.7"><b>하루만 바뀌어요</b>${shc.map(c => `<div>${dateK(c.date)} · ${chText(c)}</div>`).join('')}</div>` : '') + [...new Set(sh.map(x => x.weekday))].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => {
     const i = sh.find(x => x.weekday === d && x.dir === 'in'), o = sh.find(x => x.weekday === d && x.dir === 'out');
     return `<div class="item"><div class="d" style="min-width:34px">${WD[d]}</div><div style="flex:1;text-align:right;line-height:1.7">
-      ${i ? `<div><span class="tag ok">등원 ${t12(i.time) || '-'}</span> ${esc(i.place || '')}</div>` : ''}
-      ${o ? `<div><span class="tag gray">하원 ${t12(o.slot) || '-'} 출발</span> ${o.time ? `${t12(o.time)} ` : ''}${esc(o.place || '')}</div>` : ''}</div></div>`;
-  }).join('');
+      ${i ? `<div><span class="tag ok">등원 ${t12(i.time) || '-'}</span> ${esc(i.place || '')}${i.car ? ` <span class="muted">${i.car}호차</span>` : ''}</div>` : ''}
+      ${o ? `<div><span class="tag gray">하원 ${t12(o.slot) || '-'} 출발</span> ${o.time ? `${t12(o.time)} ` : ''}${esc(o.place || '')}${o.car ? ` <span class="muted">${o.car}호차</span>` : ''}</div>` : ''}</div></div>`;
+  }).join('') + carBox([...new Set([...sh.map(x => x.car), ...shc.filter(c => !c.cancel).map(c => c.car)].filter(Boolean))]);
 
   // 학습 리포트 (학원이 보낸 것만)
   const rps = (D.reports || []).filter(x => x.student_id === kid);

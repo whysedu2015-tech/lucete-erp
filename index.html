@@ -117,6 +117,7 @@
   .sh-gh a{color:inherit;text-decoration:none} .sh-gh a:hover{text-decoration:underline}
   .sh-row{display:grid;grid-template-columns:22px 1fr 56px 1.2fr;gap:8px;padding:6px 10px;border-top:1px solid #F0F1F4;align-items:center;cursor:default}
   .sh-row.out .t{color:#5D6373}
+  .sh-carinfo{display:flex;flex-wrap:wrap;gap:4px 16px;margin:-4px 0 10px;font-size:14px;color:var(--sub,#5D6373)}
   .sh-row.can{cursor:pointer} .sh-row.can:hover{background:#FAFAFC}
   .sh-row .t{font-weight:800;color:var(--navy,#1B2340)}
   .sh-bar{position:sticky;bottom:12px;z-index:4;background:var(--navy,#1B2340);color:#fff;border-radius:12px;padding:10px 14px;display:flex;gap:8px;align-items:center;margin-top:12px}
@@ -506,6 +507,11 @@
         <label for="setClose">하루 마감 시각</label>
         <div class="row"><input id="setClose" type="time"><button id="setCloseBtn" onclick="saveClose()">저장</button></div>
       </div>
+      <div class="card money-only">
+        <h3>셔틀 차량</h3>
+        <p class="muted" style="margin-top:0">여기 넣은 차만 셔틀 화면에 나란히 보여요. 기사님·동승 선생님 이름과 전화번호는 셔틀 화면과 학부모 앱(우리 아이가 타는 차)에 보여요.</p>
+        <div class="scroll"><table><thead><tr><th>호차</th><th>기사님</th><th>기사님 전화</th><th>동승 선생님</th><th>선생님 전화</th><th></th></tr></thead><tbody id="carRows"></tbody></table></div>
+      </div>
       <div class="card owner-only">
         <h3>출석 태블릿</h3>
         <p class="muted" style="margin-top:0">태블릿을 등록하면 등록 주소가 한 번만 나와요. 그 주소를 태블릿에서 열면 끝이에요.</p>
@@ -731,7 +737,7 @@ function classesOn(ymd) {
 // ============================================================
 // 셔틀 시간표 (판별 기록) — 보기: 모두 / 고치기: 원장·행정
 // ============================================================
-const SH = { plans: [], planId: null, rides: [], changes: [], wd: null, sel: new Set() };
+const SH = { plans: [], planId: null, rides: [], changes: [], cars: [], wd: null, sel: new Set() };
 const addDays = (ymd, n) => { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const nextDateOf = wd => { const t = kstDate(); return addDays(t, (wd - dowOf(t) + 7) % 7); };   // 오늘 포함 가장 가까운 그 요일
 const dateK = ymd => `${md(ymd)}(${DAY[dowOf(ymd)]})`;
@@ -770,6 +776,8 @@ async function loadShuttle() {
   }
   const ch = await sb.from('shuttle_changes').select('*').gte('on_date', kstDate()).lte('on_date', addDays(kstDate(), 13));
   SH.changes = ch.error ? [] : (ch.data || []);
+  const cs = await sb.from('shuttle_cars').select('*').order('car');
+  SH.cars = cs.error ? [] : (cs.data || []);
   SH.sel.clear();
   if (SH.wd == null) { const d = dowOf(kstDate()); SH.wd = d >= 1 && d <= 5 ? d : 1; }
   renderShuttle();
@@ -789,12 +797,12 @@ function renderShuttle() {
   const today = rides.filter(r => r.weekday === SH.wd);
   const D = nextDateOf(SH.wd), nCh = today.filter(r => changeOf(r, D)).length;
   $('shDays').insertAdjacentHTML('beforeend', `<span class="muted" style="align-self:center;margin-left:6px">이번 ${DAY[SH.wd]}요일 = <b>${dateK(D)}</b>${nCh ? ` · <b style="color:#B54708">하루 변경 ${nCh}건</b>` : ''}</span>`);
-  const cars = [...new Set([1, 2, ...today.map(r => r.car)])].sort((a, b) => a - b);
-  $('shCars').innerHTML = cars.map(car => `<div class="card sh-car">${shCarHTML(today, car, can, D)}</div>`).join('');
+  const cars = [...new Set([...baseCars(), ...today.map(r => r.car)])].sort((a, b) => a - b);
+  $('shCars').innerHTML = cars.map(car => `<div class="card sh-car">${shCarHTML(today, car, can, D, true)}</div>`).join('');
   $('shSelN').textContent = `${SH.sel.size}명 선택`; $('shBar').classList.toggle('hidden', !SH.sel.size);
 }
 // 한 호차·한 요일 표 (화면·인쇄 같이 씀). can=false면 체크칸·클릭 없음
-function shCarHTML(today, car, can, D) {
+function shCarHTML(today, car, can, D, info) {
   const grp = (list, key) => { const m = new Map(); list.forEach(r => { const k = key(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return [...m.entries()].sort((a, b) => (a[0] || '99').localeCompare(b[0] || '99')); };
   const nameCell = r => { const s = stu(r.student_id); return `<span><b>${esc(s.name)}</b> <span class="muted">${esc(s.class_id ? clsName(s.class_id) : '')}</span>${s.status === 'paused' ? ' <span class="tag">휴원</span>' : ''}${r.note ? ` <span class="tag">${esc(r.note)}</span>` : ''}${chTag(r)}</span>`; };
   const chk = r => can ? `<span><input type="checkbox" ${SH.sel.has(r.id) ? 'checked' : ''} onclick="event.stopPropagation();shSel('${r.id}',this.checked)"></span>` : '<span></span>';
@@ -802,7 +810,7 @@ function shCarHTML(today, car, can, D) {
   const rowAttr = r => can ? `class="sh-row ${r.dir === 'out' ? 'out' : ''} can" onclick="editRide('${r.id}')"` : `class="sh-row ${r.dir === 'out' ? 'out' : ''}"`;
   const head = (dir, car, slot, n) => `<div class="sh-gh">${can ? `<a href="#" onclick="bulkGroup('${dir}',${car},'${slot || ''}');return false">` : '<span>'}${slot ? tH(slot) : '시간 없음'} ${dir === 'in' ? '수업' : '출발'}${can ? '</a>' : '</span>'}<span class="muted" style="font-weight:600">${n}명</span></div>`;
   const ins = today.filter(r => r.car === car && r.dir === 'in'), outs = today.filter(r => r.car === car && r.dir === 'out');
-  return `<h3>${car}호차 <span class="muted" style="font-size:14px;font-weight:600">등원 ${ins.length} · 하원 ${outs.length}</span></h3>
+  return `<h3>${car}호차 <span class="muted" style="font-size:14px;font-weight:600">등원 ${ins.length} · 하원 ${outs.length}</span></h3>${info ? carInfo(car) : ''}
       <div class="sh-dir">등원</div>${ins.length ? grp(ins, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('in', car, slot, list.length)}${list.sort((a, b) => (a.ride_time || '').localeCompare(b.ride_time || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}
       <div class="sh-dir out">하원</div>${outs.length ? grp(outs, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('out', car, slot, list.length)}${list.sort((a, b) => (a.ride_time || '').localeCompare(b.ride_time || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}`;
 }
@@ -810,7 +818,7 @@ function shCarHTML(today, car, can, D) {
 async function printShuttle() {
   const p = shPlan(); if (!p) return toast('시간표가 없어요');
   const rides = SH.rides.filter(shOk);
-  const cars = [...new Set([1, 2, ...rides.map(r => r.car)])].sort((a, b) => a - b);
+  const cars = [...new Set([...baseCars(), ...rides.map(r => r.car)])].sort((a, b) => a - b);
   const days = [1, 2, 3, 4, 5, 6, 0].filter(d => d <= 5 && d >= 1 || rides.some(r => r.weekday === d));
   const v = await modal('셔틀 인쇄', `
     <label style="margin-top:0">호차</label><div class="chips">${cars.map(c => `<label><input type="checkbox" name="prCar" value="${c}" checked>${c}호차</label>`).join('')}</div>
@@ -833,7 +841,11 @@ async function printShuttle() {
   setTimeout(() => window.print(), 50);
 }
 function shSel(id, on) { on ? SH.sel.add(id) : SH.sel.delete(id); $('shSelN').textContent = `${SH.sel.size}명 선택`; $('shBar').classList.toggle('hidden', !SH.sel.size); }
-const carOpts = v => [1, 2, 3].map(c => `<option value="${c}" ${+v === c ? 'selected' : ''}>${c}호차</option>`).join('');
+// 학원이 쓰는 차: [설정]의 셔틀 차량 (없으면 1·2호차)
+const baseCars = () => SH.cars && SH.cars.length ? SH.cars.map(c => c.car) : [1, 2];
+const carInfo = car => { const c = (SH.cars || []).find(x => x.car === car); if (!c || !(c.driver || c.teacher)) return '';
+  return `<div class="sh-carinfo">${c.driver ? `<span>🚐 기사님 <b>${esc(c.driver)}</b> ${c.driver_phone ? telLink(c.driver_phone) : ''}</span>` : ''}${c.teacher ? `<span>🙋 선생님 <b>${esc(c.teacher)}</b> ${c.teacher_phone ? telLink(c.teacher_phone) : ''}</span>` : ''}</div>`; };
+const carOpts = v => [...new Set([...(SH.cars && SH.cars.length ? baseCars() : [1, 2, 3]), ...(+v ? [+v] : [])])].sort((a, b) => a - b).map(c => `<option value="${c}" ${+v === c ? 'selected' : ''}>${c}호차</option>`).join('');
 const dayChips = (name, on = []) => `<div class="chips">${[1, 2, 3, 4, 5, 6].map(d => `<label><input type="checkbox" name="${name}" value="${d}" ${on.includes(d) ? 'checked' : ''}>${DAY[d]}</label>`).join('')}</div>`;
 const chipVals = name => [...document.querySelectorAll(`input[name="${name}"]:checked`)].map(x => +x.value);
 async function shRun(promises, okMsg) {
@@ -2615,6 +2627,7 @@ async function loadSettings() {
   $('setClose').value = (settings.close_time || '22:00').slice(0, 5);
   $('setClose').disabled = !isOwner(); $('setCloseBtn').classList.toggle('hidden', !isOwner());
   $('setAuto').checked = !!settings.auto_close; $('setAuto').disabled = !isOwner();
+  if (canMoney()) loadCars();
   if (!isOwner()) return;
   const { data, error } = await sb.from('kiosk_devices').select('*').order('created_at');
   if (error) toast(errText(error));
@@ -2632,6 +2645,39 @@ async function loadSettings() {
         : `${t.status !== 'approved' ? `<button class="small primary" onclick="setTeacher('${t.id}','approved')">승인</button>` : ''}
         ${t.status === 'pending' ? `<button class="small" onclick="setTeacher('${t.id}','rejected')">거절</button>` : ''}
         ${t.role !== 'owner' ? `<button class="small danger" onclick="removeTeacher('${t.id}')">삭제</button>` : ''}`}</td></tr>`; }).join('');
+}
+// 셔틀 차량 (설정): 원장·행정
+async function loadCars() {
+  const { data, error } = await sb.from('shuttle_cars').select('*').order('car');
+  if (error) { $('carRows').innerHTML = `<tr><td colspan="6" class="muted">${/shuttle_cars/.test(error.message) ? '아직 서버에 설치되지 않았어요 (28 SQL 실행 필요)' : esc(errText(error))}</td></tr>`; return; }
+  SH.cars = data || [];
+  const inp = (id, k, v, ph, w) => `<input id="car_${k}_${id}" value="${esc(v || '')}" placeholder="${ph}" style="width:${w}px;min-height:34px">`;
+  const row = c => { const id = c ? c.id : 'new'; return `<tr><td>${inp(id, 'no', c ? c.car : '', '예: 2', 56)}</td><td>${inp(id, 'dr', c && c.driver, '이름', 96)}</td><td>${inp(id, 'dp', c && c.driver_phone, '010-', 130)}</td>
+    <td>${inp(id, 'te', c && c.teacher, '이름', 96)}</td><td>${inp(id, 'tp', c && c.teacher_phone, '010-', 130)}</td>
+    <td style="text-align:right;white-space:nowrap">${c ? `<button class="small" onclick="saveCar('${id}')">저장</button> <button class="small danger" onclick="delCar('${id}')">삭제</button>` : `<button class="small primary" onclick="saveCar('new')">+ 차 추가</button>`}</td></tr>`; };
+  $('carRows').innerHTML = SH.cars.map(row).join('') + row(null);
+}
+async function saveCar(id) {
+  const g = k => $(`car_${k}_${id}`).value.trim() || null;
+  const no = parseInt(g('no'), 10); if (!(no >= 1 && no <= 99)) return toast('호차 번호를 숫자로 넣어 주세요 (예: 2)');
+  if (SH.cars.some(c => c.car === no && c.id !== id)) return toast(`${no}호차는 이미 있어요`);
+  const row = { car: no, driver: g('dr'), driver_phone: g('dp'), teacher: g('te'), teacher_phone: g('tp') };
+  const old = SH.cars.find(c => c.id === id);
+  const { error } = id === 'new' ? await sb.from('shuttle_cars').insert({ academy_id: academy.id, ...row }) : await sb.from('shuttle_cars').update(row).eq('id', id);
+  if (error) return toast(errText(error));
+  if (old && old.car !== no) {   // 번호를 바꾸면 시간표의 그 차 학생들도 같이 옮김
+    const r = await sb.from('shuttle_rides').update({ car: no }).eq('academy_id', academy.id).eq('car', old.car);
+    if (r.error) toast('시간표의 호차 번호는 못 바꿨어요: ' + errText(r.error));
+  }
+  toast(old && old.car !== no ? `${old.car}호차를 ${no}호차로 바꿨어요 (시간표도 같이)` : '저장했어요');
+  loadCars();
+}
+async function delCar(id) {
+  const c = SH.cars.find(x => x.id === id); if (!c) return;
+  if (!await confirmBox('차 삭제', `${c.car}호차를 목록에서 지울까요? 시간표에 이 차를 타는 학생이 있으면 셔틀 화면에는 계속 보여요.`, '삭제')) return;
+  const { error } = await sb.from('shuttle_cars').delete().eq('id', id);
+  if (error) return toast(errText(error));
+  toast('지웠어요'); loadCars();
 }
 async function setTitle(id, el) {
   const { error } = await sb.rpc('set_teacher_title', { p_teacher_id: id, p_title: el.value.trim() });
