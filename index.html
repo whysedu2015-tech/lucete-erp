@@ -374,7 +374,7 @@
     <!-- 수행 기록 -->
     <section id="tab-perf" class="hidden">
       <div class="page-head"><h2>수행 기록</h2>
-        <div class="row"><input type="month" id="pfMonth"><select id="pfClass" style="min-width:200px"></select><button onclick="openRetestDay()">재시 일정</button><button onclick="openFailDay()">불통 모아보기</button><button id="pfTplBtn" class="dark hidden" onclick="openTemplates()">기본틀 관리</button></div></div>
+        <div class="row"><input type="month" id="pfMonth"><select id="pfClass" style="min-width:200px"></select><button onclick="openRetestDay()">재시 일정</button><button onclick="openFailDay()">불통 모아보기</button><button onclick="openLevelUp()">레벨 이동 합산</button><button id="pfTplBtn" class="dark hidden" onclick="openTemplates()">기본틀 관리</button></div></div>
       <p class="muted" style="margin-top:-6px">칸에는 엑셀처럼 적어요: <b>80/85/95</b> (1차/재시/재재시), <b>14/16/쓰기완료</b>, <b>결석</b>. O·X 항목은 칸을 눌러 <b>O · △ · X</b>를 골라요 (△는 주황색, 불통 아님). 통과 점수보다 낮으면 빨간색, 재시로 통과하면 주황색이에요.</p>
       <div id="pfBody"></div>
     </section>
@@ -1632,6 +1632,63 @@ async function openRetestDay(day) {
     ${rows.length ? `<div class="scroll"><table><thead><tr><th>반</th><th>학생</th><th>시험</th><th>구분</th><th>기록</th></tr></thead><tbody>${rows.map(x => `<tr><td>${esc(x.cls)}</td><td><b>${esc(x.name)}</b></td><td>${esc(x.item)} ${esc(x.ses)}</td><td><span class="tag bad">${x.which}</span></td><td>${esc(x.value) || '-'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${md(day)}에 잡힌 재시험이 없어요.</p>`}`,
     [{ text: '닫기', value: true }]);
 }
+// ---------- 레벨 이동 합산 (중등) : 모의고사 40% + 문법고사 30% + 해석영작고사 30% ----------
+// 재시는 1차 점수만, 같은 기간 여러 번이면 평균, 결석은 0점. 기준: M11 65 · M12~14 75 · M15 80 + 모의고사 90
+const LV_ITEMS = { '모의고사': 0.4, '문법고사': 0.3, '해석영작고사': 0.3 };
+const lvNeed = name => { const m = /M\s*(\d+)/i.exec(name || ''); const n = m ? +m[1] : 0; return n >= 15 ? { pass: 80, mock: 90 } : n === 11 ? { pass: 65 } : { pass: 75 }; };
+const firstScore = v => { v = String(v || '').trim(); if (!v) return null; if (/^결석/.test(v)) return 0; const m = /^\s*(\d+(?:\.\d+)?)/.exec(v.split('/')[0]); return m ? +m[1] : null; };
+let LV = { rows: [] };
+async function openLevelUp() {
+  const now = kstDate().slice(0, 7), prev = (() => { const d = new Date(now + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })();
+  const pv = modal('레벨 이동 합산 (중등)', `
+    <div class="row" style="margin-bottom:8px"><span class="muted">기간</span><input type="month" id="lvFrom" value="${LV.from || prev}"><span>~</span><input type="month" id="lvTo" value="${LV.to || now}"><button class="small primary" onclick="calcLevelUp()">계산</button><button class="small" onclick="exportLevelUp()">엑셀로 받기</button></div>
+    <p class="muted" style="margin:0 0 8px">모의고사 40% + 문법고사 30% + 해석영작고사 30% · 재시는 1차 점수 · 여러 번이면 평균 · 결석 0점 · 기준 M11 65 / M12~M14 75 / M15 80 (+모의고사 90)</p>
+    <div id="lvBody"><p class="muted">기간을 고르고 [계산]을 눌러 주세요.</p></div>`, [{ text: '닫기', value: true }]);
+  document.querySelector('#modal .box').classList.add('wide');
+  calcLevelUp();
+  await pv;
+}
+async function calcLevelUp() {
+  const from = $('lvFrom').value, to = $('lvTo').value; if (!from || !to) return;
+  LV.from = from; LV.to = to;
+  const mcls = S.classes.filter(c => /^M\s*\d/i.test(c.name));
+  if (!mcls.length) { $('lvBody').innerHTML = '<p class="muted">M반이 없어요.</p>'; return; }
+  $('lvBody').innerHTML = '<p class="muted">계산하고 있어요…</p>';
+  const it = await sb.from('perf_items').select('id,class_id,name,month').in('class_id', mcls.map(c => c.id)).gte('month', from + '-01').lte('month', to + '-01').in('name', Object.keys(LV_ITEMS));
+  if (it.error) return toast(errText(it.error));
+  const items = it.data || [];
+  const ss = items.length ? await sb.from('perf_sessions').select('id,item_id').in('item_id', items.map(x => x.id)) : { data: [] };
+  const sess = ss.data || [];
+  const rr = sess.length ? await sb.from('perf_records').select('session_id,student_id,value').in('session_id', sess.map(x => x.id)) : { data: [] };
+  const itemOf = Object.fromEntries(items.map(x => [x.id, x])), sesItem = Object.fromEntries(sess.map(x => [x.id, itemOf[x.item_id]]));
+  const acc = {};
+  (rr.data || []).forEach(r => { const i = sesItem[r.session_id]; const sc = firstScore(r.value); if (!i || sc === null) return;
+    const a = acc[r.student_id] = acc[r.student_id] || {}; (a[i.name] = a[i.name] || []).push(sc); });
+  const avg = a => a && a.length ? Math.round(a.reduce((t, x) => t + x, 0) / a.length * 10) / 10 : null;
+  LV.rows = mcls.sort((a, b) => a.name.localeCompare(b.name, 'ko')).flatMap(c => studentsOfClass(c.id).map(s => {
+    const a = acc[s.id] || {}, sc = Object.fromEntries(Object.keys(LV_ITEMS).map(k => [k, avg(a[k])]));
+    const missing = Object.keys(LV_ITEMS).filter(k => sc[k] === null);
+    const total = Math.round(Object.entries(LV_ITEMS).reduce((t, [k, w]) => t + (sc[k] || 0) * w, 0) * 10) / 10;
+    const need = lvNeed(c.name), ok = !missing.length && total >= need.pass && (!need.mock || (sc['모의고사'] || 0) >= need.mock);
+    return { sid: s.id, name: s.name, cls: c.name, cid: c.id, sc, total, need, ok, missing };
+  }));
+  const f = v => v === null ? '<span class="muted">-</span>' : v;
+  $('lvBody').innerHTML = LV.rows.length ? `<div class="scroll"><table><thead><tr><th>학생</th><th>반</th><th>문법 30%</th><th>모의 40%</th><th>해석영작 30%</th><th>합산</th><th>기준</th><th>결과</th><th></th></tr></thead><tbody>
+    ${LV.rows.map(r => `<tr style="${r.ok ? 'background:#E3F3EC' : ''}"><td><b>${esc(r.name)}</b></td><td>${esc(r.cls)}</td><td>${f(r.sc['문법고사'])}</td><td>${f(r.sc['모의고사'])}</td><td>${f(r.sc['해석영작고사'])}</td>
+      <td><b>${r.total}</b></td><td>${r.need.pass}${r.need.mock ? ` <span class="muted">(모의 ${r.need.mock})</span>` : ''}</td>
+      <td>${r.ok ? '<span class="tag ok">레벨업 대상</span>' : r.missing.length ? `<span class="tag" style="background:#FFF4E5;color:#B54708">기록 없음: ${r.missing.map(m => m.replace('고사', '')).join('·')}</span>` : '<span class="tag">미달</span>'}</td>
+      <td style="white-space:nowrap"><button class="small" onclick="lvCounsel('${r.sid}')">상담 기록</button>${isOwner() && r.ok ? ` <button class="small primary" onclick="lvMove('${r.sid}')">반 이동</button>` : ''}</td></tr>`).join('')}
+    </tbody></table></div><p class="muted">레벨업 대상 ${LV.rows.filter(r => r.ok).length}명 / ${LV.rows.length}명. 점수 칸을 고치면 [계산]을 다시 눌러 주세요.</p>` : '<p class="muted">M반 학생이 없어요.</p>';
+}
+function lvCounsel(sid) { document.getElementById('modal').classList.add('hidden'); openTab('counsel'); setTimeout(() => startCounsel(sid), 300); }
+function lvMove(sid) { const r = LV.rows.find(x => x.sid === sid); document.getElementById('modal').classList.add('hidden'); moveStudents([sid], `레벨업 (합산 ${r.total}점, ${LV.from}~${LV.to})`, () => openLevelUp()); }
+function exportLevelUp() {
+  if (!LV.rows.length) return toast('먼저 [계산]을 눌러 주세요');
+  const head = ['학생', '반', '문법고사 평균', '모의고사 평균', '해석영작고사 평균', '합산', '기준', '결과'];
+  const rows = LV.rows.map(r => [r.name, r.cls, r.sc['문법고사'] ?? '', r.sc['모의고사'] ?? '', r.sc['해석영작고사'] ?? '', r.total, r.need.pass + (r.need.mock ? ` (모의 ${r.need.mock})` : ''), r.ok ? '레벨업 대상' : r.missing.length ? '기록 없음' : '미달']);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), '중등 합산');
+  XLSX.writeFile(wb, `중등합산_${LV.from}_${LV.to}.xlsx`);
+}
 // 불통 모아보기: 고른 날짜에 시험 본 모든 반의 불통 학생 (시험 종류별)
 const lastFriday = () => { const d = new Date(kstDate() + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 2) % 7)); return d.toISOString().slice(0, 10); };
 async function openFailDay(day) {
@@ -2038,7 +2095,7 @@ const openGroups = new Set();
 function studentRow(s) {
   const sp = classIdsOf(s.id).filter(id => id !== s.class_id).map(id => `<span class="tag">${esc(clsName(id))}</span>`).join(' ');
   const [st, stc] = STATUS[s.status] || STATUS.active;
-  return `<tr><td><a href="#" onclick="showStudent('${s.id}');return false"><b>${esc(s.name)}</b></a><div class="muted">${s.login_id ? esc(s.login_id) : '아이디 없음'}</div></td><td>${sp || '<span class="muted">-</span>'}</td>
+  return `<tr>${isOwner() ? `<td><input type="checkbox" ${PSEL.has(s.id) ? 'checked' : ''} onclick="pSel('${s.id}',this.checked)"></td>` : ''}<td><a href="#" onclick="showStudent('${s.id}');return false"><b>${esc(s.name)}</b></a><div class="muted">${s.login_id ? esc(s.login_id) : '아이디 없음'}</div></td><td>${sp || '<span class="muted">-</span>'}</td>
     <td>${esc(s.parent_phone) || '<span class="muted">미입력</span>'}</td><td>${esc([s.school, s.grade].filter(Boolean).join(' '))}</td>
     <td><span class="tag ${stc}">${st}</span></td>
     <td style="text-align:right;white-space:nowrap"><button class="small" onclick="editStudent('${s.id}')">수정</button>
@@ -2060,11 +2117,51 @@ function renderStudents() {
   const one = g => `
     <details class="grp" data-g="${g.id}" ${q || openGroups.has(g.id) ? 'open' : ''}>
       <summary><b>${esc(g.title)}</b><span class="muted grow">${g.list.length}명${g.sub ? ' · ' + g.sub : ''}</span>${g.id !== 'none' ? `<button class="small" onclick="event.preventDefault();event.stopPropagation();editClass('${g.id}')">반 수정</button>` : ''}</summary>
-      <div class="scroll"><table><thead><tr><th>이름</th><th>특강</th><th>학부모 번호</th><th>학교·학년</th><th>상태</th><th></th></tr></thead>
+      <div class="scroll"><table><thead><tr>${isOwner() ? '<th style="width:28px"></th>' : ''}<th>이름</th><th>특강</th><th>학부모 번호</th><th>학교·학년</th><th>상태</th><th></th></tr></thead>
       <tbody>${g.list.map(studentRow).join('')}</tbody></table></div>
     </details>`;
   $('studentGroups').innerHTML = shown.length ? byDays(shown).map(d => `<div class="dayhead">${esc(d.title)}<span class="muted">${d.groups.length}개 반 · ${d.groups.reduce((t, g) => t + g.list.length, 0)}명</span></div>${d.groups.map(one).join('')}`).join('') : '<p class="muted">학생이 없어요.</p>';
   document.querySelectorAll('#studentGroups details.grp').forEach(d => d.addEventListener('toggle', () => { if (!q) d.open ? openGroups.add(d.dataset.g) : openGroups.delete(d.dataset.g); }));
+}
+// 여러 명 골라 반 이동 (원장만)
+const PSEL = new Set();
+function pSel(id, on) { on ? PSEL.add(id) : PSEL.delete(id); pBar(); }
+function pBar() {
+  let bar = $('pBar');
+  if (!bar) { $('studentGroups').insertAdjacentHTML('afterend', '<div class="sh-bar hidden" id="pBar"><b id="pSelN" class="grow"></b><button onclick="moveStudents([...PSEL])">반 이동</button><button onclick="PSEL.clear();renderStudents();pBar()">선택 해제</button></div>'); bar = $('pBar'); }
+  $('pSelN').textContent = `${PSEL.size}명 선택`; bar.classList.toggle('hidden', !PSEL.size);
+}
+async function logMove(sid, from, to, reason, day) {
+  const r = await sb.from('class_moves').insert({ academy_id: academy.id, student_id: sid, from_class: from || null, to_class: to || null,
+    from_name: from ? clsName(from) : null, to_name: to ? clsName(to) : null, reason: reason || null, ...(day ? { moved_on: day } : {}) });
+  if (r.error) toast(/class_moves|Could not find/i.test(r.error.message) ? '반은 옮겼지만 이동 기록은 남지 않았어요 (25 SQL 실행 필요)' : errText(r.error));
+}
+async function moveStudents(ids, reason = '', after) {
+  if (!isOwner()) return toast('반 이동은 원장님만 할 수 있어요');
+  ids = ids.filter(id => stu(id).id); if (!ids.length) return;
+  const regular = S.classes.filter(c => c.kind !== 'special').sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  const v = await modal(`${ids.length}명 반 이동`, `
+    <p class="muted" style="margin-top:0">${ids.map(id => esc(stu(id).name) + ` (${esc(stu(id).class_id ? clsName(stu(id).class_id) : '반 없음')})`).join(', ')}</p>
+    <label>옮길 반 (정규반)</label><select id="mvTo" class="full"><option value="">반을 고르세요</option>${regular.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+    <div class="grid-form"><div><label>이동 날짜</label><input id="mvDay" type="date" value="${kstDate()}"></div><div><label>이유 (기록용)</label><input id="mvWhy" value="${esc(reason)}" placeholder="예: 레벨업"></div></div>
+    <p class="muted">특강은 그대로 두고 정규반만 바꿔요. 지난 출석·수행 기록은 원래 반에 그대로 남고, 이동 기록이 학생 상세에 남아요.</p>`,
+    [{ text: '취소', value: null }, { text: '반 이동', cls: 'primary', value: () => ({ to: $('mvTo').value, day: $('mvDay').value, why: $('mvWhy').value.trim() }) }]);
+  if (!v) return;
+  if (!v.to) return toast('옮길 반을 골라 주세요');
+  busy(true);
+  try {
+    for (const id of ids) {
+      const s = stu(id), from = s.class_id;
+      if (from === v.to) continue;
+      const { error } = await sb.from('students').update({ class_id: v.to }).eq('id', id); if (error) throw error;
+      await syncClasses(id, [...new Set([v.to, ...classIdsOf(id).filter(c => c !== from)])]);
+      await logMove(id, from, v.to, v.why, v.day);
+    }
+    toast(`${ids.length}명을 ${clsName(v.to)}(으)로 옮겼어요`);
+  } catch (e) { toast(errText(e)); }
+  busy(false); PSEL.clear(); await loadBase();
+  if (currentTab === 'people') { renderPeople(); pBar(); }
+  if (after) after();
 }
 function foldAll(open) {
   document.querySelectorAll('#studentGroups details.grp').forEach(d => { d.open = open; });
@@ -2083,12 +2180,14 @@ async function showStudent(id) {
   const line = (k, v) => `<div style="display:flex;gap:12px;padding:7px 0;border-bottom:1px solid #F0F1F4"><span class="muted" style="min-width:96px">${k}</span><span style="flex:1;word-break:keep-all">${v || '<span class="muted">-</span>'}</span></div>`;
   const total = (f.tuition || 0) + (f.shuttle || 0) + (f.other || 0);
   const shLines = await shuttleLinesOf(id);
+  const mv = await sb.from('class_moves').select('*').eq('student_id', id).order('moved_on', { ascending: false });
+  const mvLines = (mv.data || []).map(m => `<div>${md(m.moved_on)} · ${esc(m.from_name || '반 없음')} → <b>${esc(m.to_name || '반 없음')}</b>${m.reason ? ` <span class="muted">(${esc(m.reason)})</span>` : ''}</div>`).join('');
   const go = await modal(s.name, `
     <h4 style="margin:0 0 4px">기본 정보</h4>
     ${line('정규반', esc(s.class_id ? clsName(s.class_id) : ''))}${line('특강', esc(sp.join(', ')))}
     ${line('아이디', esc(s.login_id))}${line('학교·학년', esc([s.school, s.grade].filter(Boolean).join(' ')))}
     ${line('학부모 번호', esc(s.parent_phone))}${line('학생 번호', esc(s.student_phone))}
-    ${line('등록일', esc(s.enrolled_on))}${line('상태', st)}${line('셔틀', shLines)}${s.shuttle_note ? line('셔틀 메모', esc(s.shuttle_note)) : ''}
+    ${line('등록일', esc(s.enrolled_on))}${line('상태', st)}${line('셔틀', shLines)}${mvLines ? line('반 이동', mvLines) : ''}${s.shuttle_note ? line('셔틀 메모', esc(s.shuttle_note)) : ''}
     ${canMoney() ? `<h4 style="margin:16px 0 4px">원비 (월)</h4>
     ${line('수강비', won(f.tuition))}${line('셔틀비', won(f.shuttle))}${line('교재비·기타', won(f.other))}${line('<b>합계</b>', `<b>${won(total)}</b>`)}
     ${line('특이사항', esc(f.note).replace(/\n/g, '<br>'))}` : ''}`,
@@ -2149,8 +2248,10 @@ async function editStudent(id) {
   busy(true);
   try {
     const { sp, fee, ...row } = v; row.active = row.status === 'active';
+    const before = stu(id).class_id;
     const { error } = await sb.from('students').update(row).eq('id', id);
     if (error) throw error;
+    if ((row.class_id || null) !== (before || null)) await logMove(id, before, row.class_id, '학생 정보에서 반 변경');
     if (fee) await saveFee(id, fee);
     await syncClasses(id, [...new Set([...(row.class_id ? [row.class_id] : []), ...sp])]);
     toast('저장했어요');
