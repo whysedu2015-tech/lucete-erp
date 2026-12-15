@@ -1210,11 +1210,11 @@ function renderToday() {
         : st.k === 'absent' ? `<button class="small" onclick="markIn('${s.id}','${c.id}')">출석으로 변경</button>` + undoBtn(s.id, c.id) : '';
       return `<div class="st-row"><div><div class="nm">${esc(s.name)}</div><div class="stt" style="color:${st.c}">${esc(st.t)}</div></div><div class="acts">${acts}</div></div>`;
     }).join('') || '<div class="st-row muted">이 반에 등록된 학생이 없어요. 학생·반 메뉴에서 학생을 연결해 주세요.</div>';
-    const nInCls = list.filter(s => statusOf(s.id, c.id).k === 'in').length;
+    const nInCls = list.filter(s => statusOf(s.id, c.id).k === 'in').length, nNoneCls = list.filter(s => statusOf(s.id, c.id).k === 'none').length;
     return `<div class="cls-card">
       <div class="cls-head"><div><h3>${esc(c.name)} ${c.kind === 'special' ? '<span class="tag">특강</span>' : ''}</h3>
         <div class="muted">${daysText(c.weekdays)}${c.teacher_id ? ' · ' + esc(tName(c.teacher_id)) + ' 선생님' : ''}</div></div>
-        <span class="muted">${list.length}명</span></div>
+        <div class="row" style="gap:8px;align-items:center"><span class="muted">${list.length}명</span>${nNoneCls ? `<button class="primary small" onclick="classIn('${c.id}')">반 전체 출석 (${nNoneCls}명)</button>` : ''}</div></div>
       ${rows}
       ${T.past ? '' : `<div class="cls-foot"><button class="dark full" ${nInCls ? '' : 'disabled'} onclick="classOut('${c.id}')">반 전체 하원 보내기 (${nInCls}명)</button></div>`}
     </div>`;
@@ -1235,6 +1235,18 @@ async function markIn(sid, cid) {
   const { error } = await sb.from('attendance').upsert(row, { onConflict: 'student_id,class_id,att_date' });
   if (error) return toast(errText(error));
   toast(`${stu(sid).name} 출석`); loadToday();
+}
+// 반 전체 출석: 아직 확인 안 한 학생만 (결석·출석으로 이미 누른 학생은 그대로)
+async function classIn(cid) {
+  const ids = studentsOfClass(cid).filter(s => statusOf(s.id, cid).k === 'none').map(s => s.id);
+  if (!ids.length) return;
+  if (!await confirmBox('반 전체 출석', `<b>${esc(clsName(cid))}</b>에서 아직 확인 안 한 학생 <b>${ids.length}명</b>을 모두 출석 처리할까요?<br><span class="muted">결석한 학생은 먼저 [결석]을 누르고, 나머지를 한 번에 출석으로 하면 편해요.${T.past ? '' : ' 등원 알림은 학부모 앱에서 알림을 켠 분께 가요.'}</span>`, '모두 출석')) return;
+  const now = new Date().toISOString();
+  const rows = ids.map(sid => ({ academy_id: academy.id, student_id: sid, class_id: cid, att_date: T.date, status: 'present',
+    check_in_at: T.past ? null : now, method: T.past ? 'past' : 'teacher', marked_by: me.id, absence_reason: null, updated_at: now }));
+  const { error } = await sb.from('attendance').upsert(rows, { onConflict: 'student_id,class_id,att_date' });
+  if (error) return toast(errText(error));
+  toast(`${ids.length}명 출석`); loadToday();
 }
 async function markAbsent(sid, cid) {
   const reason = await modal(`${stu(sid).name} 결석`, '<label style="margin-top:0" for="mIn">사유 (선택)</label><input id="mIn" class="full" placeholder="예: 감기, 가족 행사">',
