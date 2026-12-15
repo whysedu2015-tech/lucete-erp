@@ -118,6 +118,8 @@
   .sh-row{display:grid;grid-template-columns:22px 1fr 56px 1.2fr;gap:8px;padding:6px 10px;border-top:1px solid #F0F1F4;align-items:center;cursor:default}
   .sh-row.out .t{color:#5D6373}
   .sh-carinfo{display:flex;flex-wrap:wrap;gap:4px 16px;margin:-4px 0 10px;font-size:14px;color:var(--sub,#5D6373)}
+  .sh-carinfo.can{cursor:pointer;border-radius:8px;padding:4px 6px;margin-left:-6px} .sh-carinfo.can:hover{background:#F5F6F9}
+  .sh-pen{font-size:13px;color:#8A8F9C} .sh-carinfo.can:hover .sh-pen{color:var(--navy,#1B2340);font-weight:700}
   .sh-row.can{cursor:pointer} .sh-row.can:hover{background:#FAFAFC}
   .sh-row .t{font-weight:800;color:var(--navy,#1B2340)}
   .sh-bar{position:sticky;bottom:12px;z-index:4;background:var(--navy,#1B2340);color:#fff;border-radius:12px;padding:10px 14px;display:flex;gap:8px;align-items:center;margin-top:12px}
@@ -810,7 +812,7 @@ function shCarHTML(today, car, can, D, info) {
   const rowAttr = r => can ? `class="sh-row ${r.dir === 'out' ? 'out' : ''} can" onclick="editRide('${r.id}')"` : `class="sh-row ${r.dir === 'out' ? 'out' : ''}"`;
   const head = (dir, car, slot, n) => `<div class="sh-gh">${can ? `<a href="#" onclick="bulkGroup('${dir}',${car},'${slot || ''}');return false">` : '<span>'}${slot ? tH(slot) : '시간 없음'} ${dir === 'in' ? '수업' : '출발'}${can ? '</a>' : '</span>'}<span class="muted" style="font-weight:600">${n}명</span></div>`;
   const ins = today.filter(r => r.car === car && r.dir === 'in'), outs = today.filter(r => r.car === car && r.dir === 'out');
-  return `<h3>${car}호차 <span class="muted" style="font-size:14px;font-weight:600">등원 ${ins.length} · 하원 ${outs.length}</span></h3>${info ? carInfo(car) : ''}
+  return `<h3>${car}호차 <span class="muted" style="font-size:14px;font-weight:600">등원 ${ins.length} · 하원 ${outs.length}</span></h3>${info ? carInfo(car, can) : ''}
       <div class="sh-dir">등원</div>${ins.length ? grp(ins, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('in', car, slot, list.length)}${list.sort((a, b) => (a.ride_time || '').localeCompare(b.ride_time || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}
       <div class="sh-dir out">하원</div>${outs.length ? grp(outs, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('out', car, slot, list.length)}${list.sort((a, b) => (a.ride_time || '').localeCompare(b.ride_time || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}`;
 }
@@ -843,8 +845,23 @@ async function printShuttle() {
 function shSel(id, on) { on ? SH.sel.add(id) : SH.sel.delete(id); $('shSelN').textContent = `${SH.sel.size}명 선택`; $('shBar').classList.toggle('hidden', !SH.sel.size); }
 // 학원이 쓰는 차: [설정]의 셔틀 차량 (없으면 1·2호차)
 const baseCars = () => SH.cars && SH.cars.length ? SH.cars.map(c => c.car) : [1, 2];
-const carInfo = car => { const c = (SH.cars || []).find(x => x.car === car); if (!c || !(c.driver || c.teacher)) return '';
-  return `<div class="sh-carinfo">${c.driver ? `<span>🚐 기사님 <b>${esc(c.driver)}</b> ${c.driver_phone ? telLink(c.driver_phone) : ''}</span>` : ''}${c.teacher ? `<span>🙋 선생님 <b>${esc(c.teacher)}</b> ${c.teacher_phone ? telLink(c.teacher_phone) : ''}</span>` : ''}</div>`; };
+const carInfo = (car, can) => { const c = (SH.cars || []).find(x => x.car === car);
+  const has = c && (c.driver || c.teacher), tel = p => p ? `<a href="tel:${esc(String(p).replace(/[^\d+]/g, ''))}" onclick="event.stopPropagation()" style="white-space:nowrap">📞 ${esc(p)}</a>` : '';
+  if (!has) return can ? `<div class="sh-carinfo"><a href="#" onclick="editCar(${car});return false">+ 기사님·선생님 넣기</a></div>` : '';
+  return `<div class="sh-carinfo ${can ? 'can' : ''}" ${can ? `onclick="editCar(${car})" title="눌러서 기사님·선생님 고치기"` : ''}>${c.driver ? `<span>🚐 기사님 <b>${esc(c.driver)}</b> ${tel(c.driver_phone)}</span>` : ''}${c.teacher ? `<span>🙋 선생님 <b>${esc(c.teacher)}</b> ${tel(c.teacher_phone)}</span>` : ''}${can ? '<span class="sh-pen">✏️ 고치기</span>' : ''}</div>`; };
+// 셔틀 화면에서 바로 차 정보 고치기 (원장·행정)
+async function editCar(car) {
+  const c = (SH.cars || []).find(x => x.car === car) || {};
+  const v = await modal(`${car}호차 기사님·선생님`, `<div class="grid-form">
+      <div><label>기사님 이름</label><input id="ecDr" value="${esc(c.driver || '')}"></div><div><label>기사님 전화</label><input id="ecDp" value="${esc(c.driver_phone || '')}" placeholder="010-" inputmode="tel"></div>
+      <div><label>동승 선생님 이름</label><input id="ecTe" value="${esc(c.teacher || '')}"></div><div><label>선생님 전화</label><input id="ecTp" value="${esc(c.teacher_phone || '')}" placeholder="010-" inputmode="tel"></div></div>
+    <p class="muted">저장하면 셔틀 화면과 학부모 앱에 바로 새 정보가 보여요.</p>`,
+    [{ text: '취소', value: null }, { text: '저장', cls: 'primary', value: () => ({ driver: $('ecDr').value.trim() || null, driver_phone: $('ecDp').value.trim() || null, teacher: $('ecTe').value.trim() || null, teacher_phone: $('ecTp').value.trim() || null }) }]);
+  if (!v) return;
+  const { error } = c.id ? await sb.from('shuttle_cars').update(v).eq('id', c.id) : await sb.from('shuttle_cars').insert({ academy_id: academy.id, car, ...v });
+  if (error) return toast(/shuttle_cars/.test(error.message) ? '아직 서버에 설치되지 않았어요 (28 SQL 실행 필요)' : errText(error));
+  toast(`${car}호차 정보를 저장했어요`); loadShuttle();
+}
 const carOpts = v => [...new Set([...(SH.cars && SH.cars.length ? baseCars() : [1, 2, 3]), ...(+v ? [+v] : [])])].sort((a, b) => a - b).map(c => `<option value="${c}" ${+v === c ? 'selected' : ''}>${c}호차</option>`).join('');
 const dayChips = (name, on = []) => `<div class="chips">${[1, 2, 3, 4, 5, 6].map(d => `<label><input type="checkbox" name="${name}" value="${d}" ${on.includes(d) ? 'checked' : ''}>${DAY[d]}</label>`).join('')}</div>`;
 const chipVals = name => [...document.querySelectorAll(`input[name="${name}"]:checked`)].map(x => +x.value);
