@@ -116,7 +116,7 @@
   .sh-gh{background:#F4F5F7;padding:7px 10px;font-weight:800;display:flex;justify-content:space-between;align-items:center}
   .sh-gh a{color:inherit;text-decoration:none} .sh-gh a:hover{text-decoration:underline}
   .sh-row{display:grid;grid-template-columns:22px 1fr 56px 1.2fr;gap:8px;padding:6px 10px;border-top:1px solid #F0F1F4;align-items:center;cursor:default}
-  .sh-row.out{grid-template-columns:22px 1fr 1.4fr}
+  .sh-row.out .t{color:#5D6373}
   .sh-row.can{cursor:pointer} .sh-row.can:hover{background:#FAFAFC}
   .sh-row .t{font-weight:800;color:var(--navy,#1B2340)}
   .sh-bar{position:sticky;bottom:12px;z-index:4;background:var(--navy,#1B2340);color:#fff;border-radius:12px;padding:10px 14px;display:flex;gap:8px;align-items:center;margin-top:12px}
@@ -736,7 +736,7 @@ const addDays = (ymd, n) => { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDa
 const nextDateOf = wd => { const t = kstDate(); return addDays(t, (wd - dowOf(t) + 7) % 7); };   // 오늘 포함 가장 가까운 그 요일
 const dateK = ymd => `${md(ymd)}(${DAY[dowOf(ymd)]})`;
 const rideText = x => x.cancel ? `${x.dir === 'in' ? '등원' : '하원'} 셔틀은 타지 않아요`
-  : x.dir === 'in' ? `등원 ${tH(x.ride_time) || '-'} ${x.place || ''}${x.car ? ` (${x.car}호차)` : ''}` : `하원 ${tH(x.slot) || '-'} 출발 ${x.place || ''}${x.car ? ` (${x.car}호차)` : ''}`;
+  : x.dir === 'in' ? `등원 ${tH(x.ride_time) || '-'} ${x.place || ''}${x.car ? ` (${x.car}호차)` : ''}` : `하원 ${tH(x.slot) || '-'} 출발${x.ride_time ? ` · ${tH(x.ride_time)}` : ''} ${x.place || ''}${x.car ? ` (${x.car}호차)` : ''}`;
 const changeOf = (r, ymd) => SH.changes.find(c => c.student_id === r.student_id && c.dir === r.dir && c.on_date === ymd);
 // 학부모 알림 넣기 → Webhook이 푸시로 보냄
 async function notifyParents(items) {
@@ -804,7 +804,7 @@ function shCarHTML(today, car, can, D) {
   const ins = today.filter(r => r.car === car && r.dir === 'in'), outs = today.filter(r => r.car === car && r.dir === 'out');
   return `<h3>${car}호차 <span class="muted" style="font-size:14px;font-weight:600">등원 ${ins.length} · 하원 ${outs.length}</span></h3>
       <div class="sh-dir">등원</div>${ins.length ? grp(ins, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('in', car, slot, list.length)}${list.sort((a, b) => (a.ride_time || '').localeCompare(b.ride_time || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}
-      <div class="sh-dir out">하원</div>${outs.length ? grp(outs, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('out', car, slot, list.length)}${list.sort((a, b) => a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}`;
+      <div class="sh-dir out">하원</div>${outs.length ? grp(outs, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('out', car, slot, list.length)}${list.sort((a, b) => (a.ride_time || '').localeCompare(b.ride_time || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}`;
 }
 // 인쇄: 호차·요일 골라서 '호차·요일마다 한 장'
 async function printShuttle() {
@@ -882,17 +882,17 @@ async function addRide() {
       <div><label>태우는 시간</label><input id="arInTime" type="time"></div><div><label>장소</label><input id="arInPlace" placeholder="예: 신원초"></div></div>
     <h4 style="margin:16px 0 0"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="arOut" checked>하원</label></h4>
     <div class="grid-form"><div><label>호차</label><select id="arOutCar">${carOpts(1)}</select></div><div><label>출발 시간</label><input id="arOutSlot" type="time"></div>
-      <div><label>내리는 장소</label><input id="arOutPlace" placeholder="예: 5단지 정문"></div></div>`,
+      <div><label>내리는 시간</label><input id="arOutTime" type="time"></div><div><label>내리는 장소</label><input id="arOutPlace" placeholder="예: 5단지 정문"></div></div>`,
     [{ text: '취소', value: null }, { text: '추가', cls: 'primary', value: () => ({ sid: $('arStu').value, days: chipVals('arDay'), in: $('arIn').checked, out: $('arOut').checked,
       ic: +$('arInCar').value, is: $('arInSlot').value || null, it: $('arInTime').value || null, ip: $('arInPlace').value.trim() || null,
-      oc: +$('arOutCar').value, os: $('arOutSlot').value || null, op: $('arOutPlace').value.trim() || null }) }]);
+      oc: +$('arOutCar').value, os: $('arOutSlot').value || null, ot: $('arOutTime').value || null, op: $('arOutPlace').value.trim() || null }) }]);
   if (!v) return;
   if (!v.sid) return toast('학생을 골라 주세요');
   if (!v.days.length || (!v.in && !v.out)) return toast('요일과 등원·하원을 골라 주세요');
   const rows = [];
   v.days.forEach(d => {
     if (v.in) rows.push({ academy_id: academy.id, plan_id: SH.planId, student_id: v.sid, weekday: d, dir: 'in', car: v.ic, slot: v.is, ride_time: v.it, place: v.ip, sort: 999 });
-    if (v.out) rows.push({ academy_id: academy.id, plan_id: SH.planId, student_id: v.sid, weekday: d, dir: 'out', car: v.oc, slot: v.os, ride_time: null, place: v.op, sort: 999 });
+    if (v.out) rows.push({ academy_id: academy.id, plan_id: SH.planId, student_id: v.sid, weekday: d, dir: 'out', car: v.oc, slot: v.os, ride_time: v.ot, place: v.op, sort: 999 });
   });
   shRun([sb.from('shuttle_rides').insert(rows)], `${stu(v.sid).name} 학생을 넣었어요`);
 }
@@ -921,7 +921,7 @@ async function editRide(id) {
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="erCancel"> 이 날은 셔틀을 안 타요</label></div>
     <div class="grid-form"><div><label>호차</label><select id="erCar">${carOpts(r.car)}</select></div>
       <div><label>${isIn ? '수업 시간' : '출발 시간'}</label><input id="erSlot" type="time" value="${t5(r.slot)}"></div>
-      ${isIn ? `<div><label>태우는 시간</label><input id="erTime" type="time" value="${t5(r.ride_time)}"></div>` : ''}
+      <div><label>${isIn ? '태우는 시간' : '내리는 시간'}</label><input id="erTime" type="time" value="${t5(r.ride_time)}"></div>
       <div><label>${isIn ? '장소' : '내리는 장소'}</label><input id="erPlace" value="${esc(r.place || '')}"></div>
       <div class="er-keep"><label>메모</label><input id="erNote" value="${esc(r.note || '')}" placeholder="예: 하원만"></div>
       <div class="er-keep"><label>요일</label><select id="erDay">${[1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}" ${d === r.weekday ? 'selected' : ''}>${DAY[d]}</option>`).join('')}</select></div></div>
@@ -929,7 +929,7 @@ async function editRide(id) {
     ${notifyBox('erNotify', true)}`,
     [{ text: '취소', value: null }, { text: '삭제', cls: 'danger', value: 'del' }, { text: '저장', cls: 'primary', value: () => ({ when: document.querySelector('input[name=erWhen]:checked').value,
       date: $('erDate').value, cancel: $('erCancel').checked, notify: $('erNotify').checked,
-      row: { car: +$('erCar').value, slot: $('erSlot').value || null, ride_time: isIn ? ($('erTime').value || null) : null, place: $('erPlace').value.trim() || null, note: $('erNote').value.trim() || null, weekday: +$('erDay').value } }) }]);
+      row: { car: +$('erCar').value, slot: $('erSlot').value || null, ride_time: $('erTime').value || null, place: $('erPlace').value.trim() || null, note: $('erNote').value.trim() || null, weekday: +$('erDay').value } }) }]);
   if (!v) return;
   if (v === 'del') { if (!await confirmBox('셔틀 삭제', `${esc(name)} 학생의 ${DAY[r.weekday]}요일 ${isIn ? '등원' : '하원'}을 지울까요?`, '삭제')) return; return shRun([sb.from('shuttle_rides').delete().eq('id', id)], '지웠어요'); }
   if (v.when === 'once') {
@@ -1042,7 +1042,7 @@ async function shuttleLinesOf(sid) {
   return [...new Set(data.map(r => r.weekday))].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => {
     const i = data.find(r => r.weekday === d && r.dir === 'in'), o = data.find(r => r.weekday === d && r.dir === 'out');
     return `<div><b>${DAY[d]}</b> · ${i ? `등원 <b>${tH(i.ride_time) || '-'}</b> ${esc(i.place || '')} <span class="muted">(${i.car}호차${i.slot ? `, ${tH(i.slot)} 수업` : ''})</span>` : '<span class="muted">등원 없음</span>'}
-      <br><span style="visibility:hidden"><b>${DAY[d]}</b> · </span>${o ? `하원 <b>${tH(o.slot) || '-'}</b> ${esc(o.place || '')} <span class="muted">(${o.car}호차)</span>` : '<span class="muted">하원 없음</span>'}</div>`;
+      <br><span style="visibility:hidden"><b>${DAY[d]}</b> · </span>${o ? `하원 <b>${tH(o.slot) || '-'}</b> 출발${o.ride_time ? ` · ${tH(o.ride_time)}` : ''} ${esc(o.place || '')} <span class="muted">(${o.car}호차)</span>` : '<span class="muted">하원 없음</span>'}</div>`;
   }).join('<div style="height:6px"></div>') + `<div class="muted" style="margin-top:4px">${esc(cur.name)} 시간표</div>`;
 }
 

@@ -284,12 +284,12 @@ function render() {
   const WD = ['일','월','화','수','목','금','토'], t12 = t => { if (!t) return ''; const [h, mi] = t.split(':').map(Number); return `${h > 12 ? h - 12 : h}:${String(mi).padStart(2, '0')}`; };
   const shc = (D.shuttle_changes || []).filter(x => x.student_id === kid);
   $('shCard').classList.toggle('hidden', !sh.length && !shc.length);
-  const chText = c => c.cancel ? `${c.dir === 'in' ? '등원' : '하원'} 셔틀은 타지 않아요` : c.dir === 'in' ? `등원 ${t12(c.time) || '-'} ${esc(c.place || '')}` : `하원 ${t12(c.slot) || '-'} 출발 ${esc(c.place || '')}`;
+  const chText = c => c.cancel ? `${c.dir === 'in' ? '등원' : '하원'} 셔틀은 타지 않아요` : c.dir === 'in' ? `등원 ${t12(c.time) || '-'} ${esc(c.place || '')}` : `하원 ${t12(c.slot) || '-'} 출발${c.time ? ` · ${t12(c.time)}` : ''} ${esc(c.place || '')}`;
   $('shList').innerHTML = (shc.length ? `<div style="background:#FFF4E5;border-radius:12px;padding:10px 12px;margin-bottom:8px;color:#B54708;line-height:1.7"><b>하루만 바뀌어요</b>${shc.map(c => `<div>${dateK(c.date)} · ${chText(c)}</div>`).join('')}</div>` : '') + [...new Set(sh.map(x => x.weekday))].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => {
     const i = sh.find(x => x.weekday === d && x.dir === 'in'), o = sh.find(x => x.weekday === d && x.dir === 'out');
     return `<div class="item"><div class="d" style="min-width:34px">${WD[d]}</div><div style="flex:1;text-align:right;line-height:1.7">
       ${i ? `<div><span class="tag ok">등원 ${t12(i.time) || '-'}</span> ${esc(i.place || '')}</div>` : ''}
-      ${o ? `<div><span class="tag gray">하원 ${t12(o.slot) || '-'} 출발</span> ${esc(o.place || '')}</div>` : ''}</div></div>`;
+      ${o ? `<div><span class="tag gray">하원 ${t12(o.slot) || '-'} 출발</span> ${o.time ? `${t12(o.time)} ` : ''}${esc(o.place || '')}</div>` : ''}</div></div>`;
   }).join('');
 
   // 학습 리포트 (학원이 보낸 것만)
