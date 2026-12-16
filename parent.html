@@ -229,10 +229,12 @@ function carBox(sh) {
     const days = [...new Set(sh.filter(x => x.car === c.car).map(x => x.weekday))]; if (!days.length) return;
     const tt = days.filter(d => d === 2 || d === 4), mwf = days.filter(d => !(d === 2 || d === 4));
     const tl = [];
-    if (c.teacher_tt) {   // 월수금·화목 선생님이 다름
-      if (mwf.length && c.teacher) tl.push(` · 선생님(월수금) ${esc(c.teacher)}${tel(c.teacher_phone)}`);
-      if (tt.length) tl.push(` · 선생님(화목) ${esc(c.teacher_tt)}${tel(c.teacher_tt_phone)}`);
-    } else if (c.teacher) tl.push(` · 선생님 ${esc(c.teacher)}${tel(c.teacher_phone)}`);
+    const one = (n, p) => n ? `${esc(n)}${tel(p)}` : '';
+    const mw = [one(c.teacher, c.teacher_phone), one(c.teacher2, c.teacher2_phone)].filter(Boolean), th = [one(c.teacher_tt, c.teacher_tt_phone), one(c.teacher_tt2, c.teacher_tt2_phone)].filter(Boolean);
+    if (th.length) {   // 월수금·화목 선생님이 다름
+      if (mwf.length && mw.length) tl.push(` · 선생님(월수금) ${mw.join(', ')}`);
+      if (tt.length) tl.push(` · 선생님(화목) ${th.join(', ')}`);
+    } else if (mw.length) tl.push(` · 선생님 ${mw.join(', ')}`);
     if (c.driver || tl.length) out.push(`<div><b>${c.car}호차</b>${c.driver ? ` · 기사님 ${esc(c.driver)}${tel(c.driver_phone)}` : ''}${tl.join('')}</div>`);
   });
   return out.length ? `<div style="margin-top:10px;padding:10px 12px;background:#F5F6F9;border-radius:12px;line-height:1.9">${out.join('')}</div>` : '';

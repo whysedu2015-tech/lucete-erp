@@ -108,7 +108,8 @@
   .sh-days{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
   .sh-days button{min-width:64px}
   .sh-days button.on{background:var(--navy,#1B2340);color:#fff;border-color:var(--navy,#1B2340)}
-  .sh-cars{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;align-items:start}
+  .sh-cars{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
+  .sh-cars .sh-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start} @media (max-width:900px){.sh-cars .sh-cols{grid-template-columns:1fr}}
   .sh-car h3{margin:0 0 10px;font-size:19px}
   .sh-dir{font-weight:800;color:#fff;background:var(--navy,#1B2340);border-radius:8px;padding:5px 10px;margin:14px 0 6px;font-size:14px}
   .sh-dir.out{background:#D7141C}
@@ -526,7 +527,7 @@
       <div class="card money-only">
         <h3>셔틀 차량</h3>
         <p class="muted" style="margin-top:0">여기 넣은 차만 셔틀 화면에 나란히 보여요. 동승 선생님은 월수금·화목을 따로 넣을 수 있어요(화목을 비우면 월수금 선생님). 이름과 전화번호는 셔틀 화면과 학부모 앱(우리 아이가 타는 차)에 보여요.</p>
-        <div class="scroll"><table><thead><tr><th>호차</th><th>기사님</th><th>기사님 전화</th><th>월수금 선생님</th><th>전화</th><th>화목 선생님</th><th>전화</th><th></th></tr></thead><tbody id="carRows"></tbody></table></div>
+        <div class="scroll"><table><thead><tr><th>호차</th><th>기사님</th><th>기사님 전화</th><th>도우미 선생님</th><th></th></tr></thead><tbody id="carRows"></tbody></table></div>
       </div>
       <div class="card owner-only">
         <h3>출석 태블릿</h3>
@@ -843,8 +844,8 @@ function shCarHTML(today, car, can, D, info) {
   const head = (dir, car, slot, n) => `<div class="sh-gh">${can && D ? `<a href="#" onclick="bulkGroup('${dir}',${car},'${slot || ''}');return false">` : '<span>'}${slot ? tH(slot) : '시간 없음'} ${dir === 'in' ? '수업' : '출발'}${can && D ? '</a>' : '</span>'}<span class="muted" style="font-weight:600">${n}명</span></div>`;
   const ins = today.filter(r => r.car === car && r.dir === 'in'), outs = today.filter(r => r.car === car && r.dir === 'out'), nS = l => new Set(l.map(r => r.student_id)).size;
   return `<h3>${car}호차 <span class="muted" style="font-size:14px;font-weight:600">등원 ${nS(ins)} · 하원 ${nS(outs)}</span></h3>${info ? carInfo(car, can, info) : ''}
-      <div class="sh-dir">등원</div>${ins.length ? grp(ins, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('in', car, slot, nS(list))}${list.sort((a, b) => (a.ride_time || '').localeCompare(b.ride_time || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}
-      <div class="sh-dir out">하원</div>${outs.length ? grp(outs, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('out', car, slot, nS(list))}${list.sort((a, b) => (a.ride_time || '').localeCompare(b.ride_time || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}`;
+      <div class="sh-cols"><div><div class="sh-dir">등원</div>${ins.length ? grp(ins, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('in', car, slot, nS(list))}${list.sort((a, b) => (a.ride_time || '').localeCompare(b.ride_time || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}</div>
+      <div><div class="sh-dir out">하원</div>${outs.length ? grp(outs, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('out', car, slot, nS(list))}${list.sort((a, b) => (a.ride_time || '').localeCompare(b.ride_time || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}</div></div>`;
 }
 // 인쇄: 호차·요일 골라서 '호차·요일마다 한 장'
 async function printShuttle() {
@@ -875,27 +876,31 @@ async function printShuttle() {
 function shSel(id, on) { String(id).split(',').forEach(i => on ? SH.sel.add(i) : SH.sel.delete(i)); $('shSelN').textContent = `${SH.sel.size}명 선택`; $('shBar').classList.toggle('hidden', !SH.sel.size); }
 // 학원이 쓰는 차: [설정]의 셔틀 차량 (없으면 1·2호차)
 const baseCars = () => SH.cars && SH.cars.length ? SH.cars.map(c => c.car) : [1, 2];
-const carTeacher = (c, days) => {   // 화목이면 화목 선생님(없으면 월수금 선생님)
-  const tt = days && days.length && days.every(d => d === 2 || d === 4);
-  return tt && c.teacher_tt ? [c.teacher_tt, c.teacher_tt_phone] : [c.teacher, c.teacher_phone];
+const carTeacher = (c, days) => {   // 화목이면 화목 선생님(없으면 월수금 선생님), 묶음마다 최대 2명 → [[이름, 전화], ...]
+  const tt = days && days.length && days.every(d => d === 2 || d === 4) && (c.teacher_tt || c.teacher_tt2);
+  return (tt ? [[c.teacher_tt, c.teacher_tt_phone], [c.teacher_tt2, c.teacher_tt2_phone]] : [[c.teacher, c.teacher_phone], [c.teacher2, c.teacher2_phone]]).filter(x => x[0]);
 };
 const carInfo = (car, can, days) => { const c = (SH.cars || []).find(x => x.car === car);
-  const has = c && (c.driver || c.teacher || c.teacher_tt), tel = p => p ? `<a href="tel:${esc(String(p).replace(/[^\d+]/g, ''))}" onclick="event.stopPropagation()" style="white-space:nowrap">📞 ${esc(p)}</a>` : '';
+  const has = c && (c.driver || c.teacher || c.teacher2 || c.teacher_tt || c.teacher_tt2), tel = p => p ? `<a href="tel:${esc(String(p).replace(/[^\d+]/g, ''))}" onclick="event.stopPropagation()" style="white-space:nowrap">📞 ${esc(p)}</a>` : '';
   if (!has) return can ? `<div class="sh-carinfo"><a href="#" onclick="editCar(${car});return false">+ 기사님·선생님 넣기</a></div>` : '';
-  const [tn, tp] = carTeacher(c, days);
-  return `<div class="sh-carinfo ${can ? 'can' : ''}" ${can ? `onclick="editCar(${car})" title="눌러서 기사님·선생님 고치기"` : ''}>${c.driver ? `<span>🚐 기사님 <b>${esc(c.driver)}</b> ${tel(c.driver_phone)}</span>` : ''}${tn ? `<span>🙋 선생님 <b>${esc(tn)}</b> ${tel(tp)}</span>` : ''}${can ? '<span class="sh-pen">✏️ 고치기</span>' : ''}</div>`; };
+  const ts = carTeacher(c, days);
+  return `<div class="sh-carinfo ${can ? 'can' : ''}" ${can ? `onclick="editCar(${car})" title="눌러서 기사님·선생님 고치기"` : ''}>${c.driver ? `<span>🚐 기사님 <b>${esc(c.driver)}</b> ${tel(c.driver_phone)}</span>` : ''}${ts.map(([tn, tp]) => `<span>🙋 선생님 <b>${esc(tn)}</b> ${tel(tp)}</span>`).join('')}${can ? '<span class="sh-pen">✏️ 고치기</span>' : ''}</div>`; };
 // 셔틀 화면에서 바로 차 정보 고치기 (원장·행정)
 async function editCar(car) {
   const c = (SH.cars || []).find(x => x.car === car) || {};
   const v = await modal(`${car}호차 기사님·선생님`, `<div class="grid-form">
       <div><label>기사님 이름</label><input id="ecDr" value="${esc(c.driver || '')}"></div><div><label>기사님 전화</label><input id="ecDp" value="${esc(c.driver_phone || '')}" placeholder="010-" inputmode="tel"></div>
-      <div><label>월수금 선생님</label><input id="ecTe" value="${esc(c.teacher || '')}"></div><div><label>월수금 선생님 전화</label><input id="ecTp" value="${esc(c.teacher_phone || '')}" placeholder="010-" inputmode="tel"></div>
-      <div><label>화목 선생님</label><input id="ecTt" value="${esc(c.teacher_tt || '')}" placeholder="비우면 월수금 선생님"></div><div><label>화목 선생님 전화</label><input id="ecTtp" value="${esc(c.teacher_tt_phone || '')}" placeholder="010-" inputmode="tel"></div></div>
+      <div><label>월수금 선생님 1</label><input id="ecTe" value="${esc(c.teacher || '')}" ></div><div><label>전화</label><input id="ecTp" value="${esc(c.teacher_phone || '')}" placeholder="010-" inputmode="tel"></div>
+      <div><label>월수금 선생님 2</label><input id="ecTe2" value="${esc(c.teacher2 || '')}" placeholder="없으면 비워 두기"></div><div><label>전화</label><input id="ecTp2" value="${esc(c.teacher2_phone || '')}" placeholder="010-" inputmode="tel"></div>
+      <div><label>화목 선생님 1</label><input id="ecTt" value="${esc(c.teacher_tt || '')}" placeholder="비우면 월수금 선생님"></div><div><label>전화</label><input id="ecTtp" value="${esc(c.teacher_tt_phone || '')}" placeholder="010-" inputmode="tel"></div>
+      <div><label>화목 선생님 2</label><input id="ecTt2" value="${esc(c.teacher_tt2 || '')}" placeholder="없으면 비워 두기"></div><div><label>전화</label><input id="ecTtp2" value="${esc(c.teacher_tt2_phone || '')}" placeholder="010-" inputmode="tel"></div>
+</div>
     <p class="muted">저장하면 셔틀 화면과 학부모 앱에 바로 새 정보가 보여요. 화목 선생님을 비워 두면 화·목에도 월수금 선생님이 보여요.</p>`,
-    [{ text: '취소', value: null }, { text: '저장', cls: 'primary', value: () => ({ driver: $('ecDr').value.trim() || null, driver_phone: $('ecDp').value.trim() || null, teacher: $('ecTe').value.trim() || null, teacher_phone: $('ecTp').value.trim() || null, teacher_tt: $('ecTt').value.trim() || null, teacher_tt_phone: $('ecTtp').value.trim() || null }) }]);
+    [{ text: '취소', value: null }, { text: '저장', cls: 'primary', value: () => ({ driver: $('ecDr').value.trim() || null, driver_phone: $('ecDp').value.trim() || null, teacher: $('ecTe').value.trim() || null, teacher_phone: $('ecTp').value.trim() || null, teacher_tt: $('ecTt').value.trim() || null, teacher_tt_phone: $('ecTtp').value.trim() || null,
+      teacher2: $('ecTe2').value.trim() || null, teacher2_phone: $('ecTp2').value.trim() || null, teacher_tt2: $('ecTt2').value.trim() || null, teacher_tt2_phone: $('ecTtp2').value.trim() || null }) }]);
   if (!v) return;
   const { error } = c.id ? await sb.from('shuttle_cars').update(v).eq('id', c.id) : await sb.from('shuttle_cars').insert({ academy_id: academy.id, car, ...v });
-  if (error) return toast(/teacher_tt/.test(error.message) ? '화목 선생님 칸이 아직 서버에 없어요 (30 SQL 실행 필요)' : /shuttle_cars/.test(error.message) ? '아직 서버에 설치되지 않았어요 (28 SQL 실행 필요)' : errText(error));
+  if (error) return toast(/teacher_tt|teacher2/.test(error.message) ? '선생님 칸이 아직 서버에 없어요 (30 SQL 실행 필요)' : /shuttle_cars/.test(error.message) ? '아직 서버에 설치되지 않았어요 (28 SQL 실행 필요)' : errText(error));
   toast(`${car}호차 정보를 저장했어요`); loadShuttle();
 }
 const carOpts = v => [...new Set([...(SH.cars && SH.cars.length ? baseCars() : [1, 2, 3]), ...(+v ? [+v] : [])])].sort((a, b) => a - b).map(c => `<option value="${c}" ${+v === c ? 'selected' : ''}>${c}호차</option>`).join('');
@@ -2736,12 +2741,11 @@ async function loadSettings() {
 // 셔틀 차량 (설정): 원장·행정
 async function loadCars() {
   const { data, error } = await sb.from('shuttle_cars').select('*').order('car');
-  if (error) { $('carRows').innerHTML = `<tr><td colspan="8" class="muted">${/shuttle_cars/.test(error.message) ? '아직 서버에 설치되지 않았어요 (28 SQL 실행 필요)' : esc(errText(error))}</td></tr>`; return; }
+  if (error) { $('carRows').innerHTML = `<tr><td colspan="5" class="muted">${/shuttle_cars/.test(error.message) ? '아직 서버에 설치되지 않았어요 (28 SQL 실행 필요)' : esc(errText(error))}</td></tr>`; return; }
   SH.cars = data || [];
   const inp = (id, k, v, ph, w) => `<input id="car_${k}_${id}" value="${esc(v || '')}" placeholder="${ph}" style="width:${w}px;min-height:34px">`;
   const row = c => { const id = c ? c.id : 'new'; return `<tr><td>${inp(id, 'no', c ? c.car : '', '예: 2', 56)}</td><td>${inp(id, 'dr', c && c.driver, '이름', 96)}</td><td>${inp(id, 'dp', c && c.driver_phone, '010-', 130)}</td>
-    <td>${inp(id, 'te', c && c.teacher, '이름', 96)}</td><td>${inp(id, 'tp', c && c.teacher_phone, '010-', 130)}</td>
-    <td>${inp(id, 'tt', c && c.teacher_tt, '비우면 월수금', 96)}</td><td>${inp(id, 'ttp', c && c.teacher_tt_phone, '010-', 130)}</td>
+    <td>${c ? `<a href="#" onclick="editCar(${c.car}).then(loadCars);return false">${esc([['월수금', [c.teacher, c.teacher2]], ['화목', [c.teacher_tt, c.teacher_tt2]]].filter(([, n]) => n.some(Boolean)).map(([g, n]) => g + ' ' + n.filter(Boolean).join('·')).join(' / ') || '넣기')} ✏️</a>` : '<span class="muted">차를 추가한 뒤 넣어요</span>'}</td>
     <td style="text-align:right;white-space:nowrap">${c ? `<button class="small" onclick="saveCar('${id}')">저장</button> <button class="small danger" onclick="delCar('${id}')">삭제</button>` : `<button class="small primary" onclick="saveCar('new')">+ 차 추가</button>`}</td></tr>`; };
   $('carRows').innerHTML = SH.cars.map(row).join('') + row(null);
 }
@@ -2749,7 +2753,7 @@ async function saveCar(id) {
   const g = k => $(`car_${k}_${id}`).value.trim() || null;
   const no = parseInt(g('no'), 10); if (!(no >= 1 && no <= 99)) return toast('호차 번호를 숫자로 넣어 주세요 (예: 2)');
   if (SH.cars.some(c => c.car === no && c.id !== id)) return toast(`${no}호차는 이미 있어요`);
-  const row = { car: no, driver: g('dr'), driver_phone: g('dp'), teacher: g('te'), teacher_phone: g('tp'), teacher_tt: g('tt'), teacher_tt_phone: g('ttp') };
+  const row = { car: no, driver: g('dr'), driver_phone: g('dp') };
   const old = SH.cars.find(c => c.id === id);
   const { error } = id === 'new' ? await sb.from('shuttle_cars').insert({ academy_id: academy.id, ...row }) : await sb.from('shuttle_cars').update(row).eq('id', id);
   if (error) return toast(errText(error));
