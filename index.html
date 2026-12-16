@@ -140,7 +140,10 @@
     .sh-row{padding:7px 10px;font-size:15px}
     .sh-dir,.sh-gh{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .sh-page > h3{display:none}
+    .sh-page{page:shuttle} .sh-page .sh-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+    .sh-page .sh-dir{margin-top:6px} .sh-page .sh-row{padding:5px 8px;font-size:13px} .sh-page .sh-gh{padding:5px 8px;font-size:13px} .sh-page h2{font-size:20px}
   }
+  @page shuttle{size:A4 landscape;margin:10mm}
   .two > .main-col{flex:2 1 560px;min-width:0}
   .two > .side-col{flex:1 1 280px;min-width:0}
   .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
