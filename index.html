@@ -126,6 +126,7 @@
   .sh-pen{font-size:13px;color:#8A8F9C} .sh-carinfo.can:hover .sh-pen{color:var(--navy,#1B2340);font-weight:700}
   .sh-row.can{cursor:pointer} .sh-row.can:hover{background:#FAFAFC}
   .sh-row .t{font-weight:800;color:var(--navy,#1B2340)}
+  .sh-ph{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:12.5px;color:#5D6373;margin-top:2px} .sh-ph a{color:inherit;text-decoration:none;white-space:nowrap} .sh-ph a:hover{text-decoration:underline}
   .sh-bar{position:sticky;bottom:12px;z-index:4;background:var(--navy,#1B2340);color:#fff;border-radius:12px;padding:10px 14px;display:flex;gap:8px;align-items:center;margin-top:12px}
   .sh-bar button{background:#fff}
   .chips{display:flex;gap:6px;flex-wrap:wrap} .chips input{width:auto;min-height:0;margin:0} .chips label{display:flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:99px;padding:5px 12px;margin:0;font-weight:600}
@@ -141,6 +142,7 @@
     .sh-dir,.sh-gh{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .sh-page > h3{display:none}
     .sh-page{page:shuttle} .sh-page .sh-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+    .sh-page .sh-ph{font-size:11.5px;color:#333}
     .sh-page .sh-dir{margin-top:6px} .sh-page .sh-row{padding:5px 8px;font-size:13px} .sh-page .sh-gh{padding:5px 8px;font-size:13px} .sh-page h2{font-size:20px}
   }
   @page shuttle{size:A4 landscape;margin:10mm}
@@ -839,7 +841,9 @@ function renderShuttle() {
 // 한 호차·한 요일 표 (화면·인쇄 같이 씀). can=false면 체크칸·클릭 없음
 function shCarHTML(today, car, can, D, info) {
   const grp = (list, key) => { const m = new Map(); list.forEach(r => { const k = key(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return [...m.entries()].sort((a, b) => (a[0] || '99').localeCompare(b[0] || '99')); };
-  const nameCell = r => { const s = stu(r.student_id); return `<span><b>${esc(s.name)}</b> <span class="muted">${esc(s.class_id ? clsName(s.class_id) : '')}</span>${s.status === 'paused' ? ' <span class="tag">휴원</span>' : ''}${r.note ? ` <span class="tag">${esc(r.note)}</span>` : ''}${r.G && r.days.length < r.G.length ? ` <span class="tag sh-dtag">${r.days.map(d => DAY[d]).join('·')}</span>` : ''}${chTag(r)}</span>`; };
+  const shTel = (lab, p) => p ? `<span>${lab} <a href="tel:${esc(String(p).replace(/[^\d+]/g, ''))}" onclick="event.stopPropagation()">${esc(p)}</a></span>` : '';
+  const shPhones = s => (s.parent_phone || s.student_phone) ? `<div class="sh-ph">${[shTel('학부모', s.parent_phone), shTel('학생', s.student_phone)].filter(Boolean).join('')}</div>` : '';
+  const nameCell = r => { const s = stu(r.student_id); return `<span><b>${esc(s.name)}</b> <span class="muted">${esc(s.class_id ? clsName(s.class_id) : '')}</span>${s.status === 'paused' ? ' <span class="tag">휴원</span>' : ''}${r.note ? ` <span class="tag">${esc(r.note)}</span>` : ''}${r.G && r.days.length < r.G.length ? ` <span class="tag sh-dtag">${r.days.map(d => DAY[d]).join('·')}</span>` : ''}${chTag(r)}${shPhones(s)}</span>`; };
   const ids = r => (r.ids || [r.id]).join(',');
   const chk = r => can ? `<span><input type="checkbox" ${(r.ids || [r.id]).every(i => SH.sel.has(i)) ? 'checked' : ''} onclick="event.stopPropagation();shSel('${ids(r)}',this.checked)"></span>` : '<span></span>';
   const chTag = r => { const c = D && changeOf(r, D); return c ? ` <span class="tag" style="background:#FFF4E5;color:#B54708;white-space:normal" ${can ? `onclick="event.stopPropagation();undoChange('${c.id}')" title="눌러서 원래대로"` : ''}>${md(D)}만: ${esc(rideText(c))}${can ? ' ✕' : ''}</span>` : ''; };
