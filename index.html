@@ -835,6 +835,7 @@ function renderShuttle() {
     $('shDays').insertAdjacentHTML('beforeend', `<span class="muted" style="align-self:center;margin-left:6px">이번 ${DAY[SH.wd]}요일 = <b>${dateK(D)}</b>${nCh ? ` · <b style="color:#B54708">하루 변경 ${nCh}건</b>` : ''}</span>`);
   }
   const cars = [...new Set([...baseCars(), ...today.map(r => r.car)])].sort((a, b) => a - b);
+  SH.view = { today, D, cars, days: SH.grp ? SH_GRP[SH.grp] : [SH.wd], label: SH.grp ? `${SH_GRP_NAME[SH.grp]} 묶어 보기` : `${DAY[SH.wd]}요일 (${md(D)})` };
   $('shCars').innerHTML = cars.map(car => `<div class="card sh-car">${shCarHTML(today, car, can, D, SH.grp ? SH_GRP[SH.grp] : [SH.wd])}</div>`).join('');
   $('shSelN').textContent = `${SH.sel.size}명 선택`; $('shBar').classList.toggle('hidden', !SH.sel.size);
 }
@@ -855,8 +856,29 @@ function shCarHTML(today, car, can, D, info) {
       <div><div class="sh-dir out">하원</div>${outs.length ? grp(outs, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('out', car, slot, nS(list))}${list.sort((a, b) => (a.ride_time || '').localeCompare(b.ride_time || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}</div></div>`;
 }
 // 인쇄: 호차·요일 골라서 '호차·요일마다 한 장'
+// 인쇄: 지금 화면 그대로(기본) 또는 호차·요일마다 한 장
 async function printShuttle() {
   const p = shPlan(); if (!p) return toast('시간표가 없어요');
+  const how = await modal('셔틀 인쇄', `<p style="margin-top:0">어떻게 인쇄할까요?</p>
+    <p class="muted">지금 화면 그대로: 보고 있는 <b>${esc(SH.view ? SH.view.label : '')}</b> 화면을 차마다 한 장씩 (기사님·선생님·전화번호 포함)</p>`,
+    [{ text: '취소', value: null }, { text: '호차·요일 골라서', value: 'pick' }, { text: '지금 화면 그대로', cls: 'primary', value: 'screen' }]);
+  if (!how) return;
+  if (how === 'screen') {
+    const V = SH.view; if (!V) return;
+    const pages = V.cars.filter(car => V.today.some(r => r.car === car)).map(car => `<div class="sh-page"><h2>${car}호차 · ${esc(V.label)}</h2><div class="sub">${esc(academy.name)} · ${esc(p.name)} 셔틀 시간표${V.D ? ` · ${md(V.D)} 하루 변경 포함` : ''}</div>${shCarHTML(V.today, car, false, V.D, V.days)}</div>`);
+    if (!pages.length) return toast('이 화면에 셔틀이 없어요');
+    return shDoPrint(pages);
+  }
+  return printShuttlePick(p);
+}
+function shDoPrint(pages) {
+  $('shPrint').innerHTML = pages.join('');
+  document.body.classList.add('sh-printing');
+  const done = () => { document.body.classList.remove('sh-printing'); $('shPrint').innerHTML = ''; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => window.print(), 50);
+}
+async function printShuttlePick(p) {
   const rides = SH.rides.filter(shOk);
   const cars = [...new Set([...baseCars(), ...rides.map(r => r.car)])].sort((a, b) => a - b);
   const days = [1, 2, 3, 4, 5, 6, 0].filter(d => d <= 5 && d >= 1 || rides.some(r => r.weekday === d));
