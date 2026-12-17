@@ -1626,10 +1626,17 @@ function templateFor(c) {
 // M반도 다른 레벨과 같이 회차로 기록 (2026-12 결정). 지난 달의 날짜 칸(11/2 등)은 그대로 둠
 const isDateMode = cid => false;
 const isDateLabel = l => /^\d{1,2}\/\d{1,2}(\(\d+\))?$/.test(String(l || '').trim());
-const tplSessions = (cid, name) => { const t = templateFor(cls(cid)); const ti = t && PF.titems.find(x => x.template_id === t.id && x.name === name); return ti ? (ti.sessions || '').split(',').map(x => x.trim()).filter(Boolean) : []; };
+// 기본틀 회차 문자열: 'Dictation,Translation,Writing:70' → 칸마다 통과 점수를 따로 줄 수 있음 (':숫자')
+const sesSpecs = str => String(str || '').split(',').map(x => x.trim()).filter(Boolean).map(x => { const m = x.match(/^(.*?)\s*:\s*(\d+(?:\.\d+)?)$/); return m ? { label: m[1].trim(), pass: +m[2] } : { label: x, pass: null }; });
+const sesRow = (itemId, sp, i) => ({ academy_id: academy.id, item_id: itemId, label: sp.label, sort: i, ...(sp.pass != null ? { pass_score: sp.pass } : {}) });
+const tplSessions = (cid, name) => { const t = templateFor(cls(cid)); const ti = t && PF.titems.find(x => x.template_id === t.id && x.name === name); return ti ? sesSpecs(ti.sessions) : []; };
+// 칸마다 통과 점수(pass_score)가 있으면 항목 기준 대신 그 점수로 판정
+const itS = (it, s) => s && s.pass_score != null ? { ...it, pass_score: s.pass_score } : it;
+// 2027-01부터 E·에콩 기본틀은 시험 3개를 'Test' 한 항목(칸 3개)으로 합침 → 지난달 복사 때도 합쳐서 만듦
+const MERGED_TESTS = { '받아쓰기 Test': 'Dictation', '해석 Test': 'Translation', 'Writing Test': 'Writing' };
 const CHECK_OPTS = ['', 'O', '△', 'X', '결석'];
 const checkCell = (sid, kid, v, st) => `<select class="cell ${st}" onchange="saveRec('${sid}','${kid}',this)">${(CHECK_OPTS.includes(v || '') ? CHECK_OPTS : [...CHECK_OPTS, v]).map(o => `<option value="${esc(o)}" ${o === (v || '') ? 'selected' : ''}>${o ? esc(o) : '·'}</option>`).join('')}</select>`;
-const sesHead = s => `<a href="#" onclick="editSession('${s.id}');return false">${esc(s.label)}</a>${s.held_on && s.label !== md(s.held_on) ? `<div class="muted" style="font-weight:400">${md(s.held_on)}</div>` : ''}`;
+const sesHead = s => `<a href="#" onclick="editSession('${s.id}');return false">${esc(s.label)}</a>${s.pass_score != null ? `<div class="muted" style="font-weight:400">통과 ${+s.pass_score}</div>` : ''}${s.held_on && s.label !== md(s.held_on) ? `<div class="muted" style="font-weight:400">${md(s.held_on)}</div>` : ''}`;
 // 칸 값 판정: '80/85/95' → 1차 80, 재시 85, 재재시 95
 function evalCell(it, v, r) {
   v = String(v || '').trim(); r = r || {};
@@ -1677,7 +1684,7 @@ async function loadPerf() {
     PF.sessions = ss || [];
     // 회차가 하나도 없는 항목(예전 M반 날짜 방식으로 만든 달) → 기본틀 회차를 한 번 넣어 줌
     const empty = PF.items.filter(i => !PF.sessions.some(s => s.item_id === i.id) && !PF.autoTried['s' + i.id]);
-    const add = empty.flatMap(i => { PF.autoTried['s' + i.id] = true; return tplSessions(cid, i.name).map((label, k) => ({ academy_id: academy.id, item_id: i.id, label, sort: k })); });
+    const add = empty.flatMap(i => { PF.autoTried['s' + i.id] = true; return tplSessions(cid, i.name).map((sp, k) => sesRow(i.id, sp, k)); });
     if (add.length) { const r = await sb.from('perf_sessions').insert(add).select(); if (!r.error) PF.sessions = [...PF.sessions, ...(r.data || [])]; }
     const sids = PF.sessions.map(s => s.id);
     if (sids.length) {
@@ -1705,7 +1712,7 @@ function renderPerf() {
         <span class="tag">${KIND_NAME[it.kind]}</span>${passText(it) ? `<span class="tag">${passText(it)}</span>` : ''}${it.retest ? '<span class="tag bad">재시 대상</span>' : ''}
         <span class="grow"></span><button class="small" onclick="editSession(null,'${it.id}')">${dm ? '+ 시험 날짜' : '+ 회차'}</button><button class="small" onclick="editPerfItem('${it.id}')">항목 수정</button></div>
       ${ss.length ? `<div class="scroll"><table class="pf"><thead><tr><th style="min-width:110px">학생</th>${ss.map(s => `<th id="sh_${s.id}">${sesHead(s)}</th>`).join('')}</tr></thead>
-      <tbody>${kids.map(k => `<tr><td><b>${esc(k.name)}</b></td>${ss.map(s => { const r = PF.recs[s.id + '|' + k.id] || {}; const st = evalCell(it, r.value, r);
+      <tbody>${kids.map(k => `<tr><td><b>${esc(k.name)}</b></td>${ss.map(s => { const r = PF.recs[s.id + '|' + k.id] || {}; const st = evalCell(itS(it, s), r.value, r);
         return `<td>${it.kind === 'check' ? checkCell(s.id, k.id, r.value, st) : `<input class="cell ${st}" value="${esc(r.value)}" onchange="saveRec('${s.id}','${k.id}',this)">`}${it.retest ? retestTag(r, st, s.id, k.id) : ''}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${ss.length + 1}" class="muted">이 반에 학생이 없어요.</td></tr>`}</tbody></table></div>`
       : `<div class="scroll"><table class="pf"><thead><tr><th style="min-width:110px">학생</th><th class="muted" style="font-weight:500">[+ 회차]를 눌러 1, 2, unit 5처럼 칸을 추가하면 여기에 기록해요</th></tr></thead>
         <tbody>${kids.map(k => `<tr><td><b>${esc(k.name)}</b></td><td></td></tr>`).join('') || '<tr><td colspan="2" class="muted">이 반에 학생이 없어요.</td></tr>'}</tbody></table></div>`}</div>`;
@@ -2023,7 +2030,7 @@ async function rpSend(idx) {
 const lastFriday = () => { const d = new Date(kstDate() + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 2) % 7)); return d.toISOString().slice(0, 10); };
 async function openFailDay(day) {
   day = day || lastFriday();
-  const { data: ss, error } = await sb.from('perf_sessions').select('id,label,held_on,perf_items(name,kind,pass_score,pass_of,class_id,retest)').eq('held_on', day);
+  const { data: ss, error } = await sb.from('perf_sessions').select('*,perf_items(name,kind,pass_score,pass_of,class_id,retest)').eq('held_on', day);
   if (error) return toast(errText(error));
   const tests = (ss || []).filter(s => s.perf_items && s.perf_items.kind === 'score' && s.perf_items.pass_score != null);
   let recs = [];
@@ -2034,7 +2041,7 @@ async function openFailDay(day) {
   }
   const groups = {};
   recs.forEach(r => {
-    const s = tests.find(x => x.id === r.session_id), it = s.perf_items, st = evalCell(it, r.value, r);
+    const s = tests.find(x => x.id === r.session_id), it = itS(s.perf_items, s), st = evalCell(it, r.value, r);
     if (!['bad', 'rp', 'abs'].includes(st) || !S.students.some(x => x.id === r.student_id)) return;
     const g = groups[it.name] = groups[it.name] || { name: it.name, pass: passText(it), rows: [] };
     g.rows.push({ name: stu(r.student_id).name, cls: clsName(it.class_id), ses: s.label, value: r.value || '', st, rt: it.retest ? retestText(r, st) : '' });
@@ -2057,7 +2064,8 @@ async function saveRec(sid, kid, el) {
   const { data, error } = await sb.from('perf_records').upsert(row, { onConflict: 'session_id,student_id' }).select().single();
   if (error) return toast(errText(error));
   PF.recs[sid + '|' + kid] = data;
-  el.className = 'cell ' + evalCell(it, value, data);
+  const itx = itS(it, PF.sessions.find(x => x.id === sid));
+  el.className = 'cell ' + evalCell(itx, value, data);
   // 칸에 처음 기록한 날을 그 칸의 시험 날짜로 (칸 제목을 눌러 고칠 수 있음)
   const ses = PF.sessions.find(s => s.id === sid);
   if (value && ses && !ses.held_on) {
@@ -2065,7 +2073,7 @@ async function saveRec(sid, kid, el) {
     const { error: e2 } = await sb.from('perf_sessions').update({ held_on: day }).eq('id', sid).is('held_on', null);
     if (!e2) { ses.held_on = day; const th = $('sh_' + sid); if (th) th.innerHTML = sesHead(ses); }
   }
-  if (it.retest) { const a = $(`rt_${sid}_${kid}`); if (a) { const t = retestText(data, evalCell(it, value, data)); a.textContent = t || '+ 재시 날짜'; a.style.visibility = t ? '' : 'hidden'; } }
+  if (it.retest) { const a = $(`rt_${sid}_${kid}`); if (a) { const t = retestText(data, evalCell(itx, value, data)); a.textContent = t || '+ 재시 날짜'; a.style.visibility = t ? '' : 'hidden'; } }
 }
 async function autoCreateItems(cid) {
   const { data: prev } = await sb.from('perf_items').select('id').eq('class_id', cid).eq('month', prevMonth($('pfMonth').value)).limit(1);
@@ -2082,8 +2090,8 @@ async function importTemplate(auto) {
     for (const t of tis) {
       const { data: it, error } = await sb.from('perf_items').insert({ academy_id: academy.id, class_id: c.id, month: pfMonth(), name: t.name, kind: t.kind, pass_score: t.pass_score, pass_of: t.pass_of, retest: t.retest, sort: t.sort }).select().single();
       if (error) throw error;
-      const labels = isDateMode(c.id) ? [] : (t.sessions || '').split(',').map(x => x.trim()).filter(Boolean);
-      if (labels.length) { const r = await sb.from('perf_sessions').insert(labels.map((label, i) => ({ academy_id: academy.id, item_id: it.id, label, sort: i }))); if (r.error) throw r.error; }
+      const specs = sesSpecs(t.sessions);
+      if (specs.length) { const r = await sb.from('perf_sessions').insert(specs.map((sp, i) => sesRow(it.id, sp, i))); if (r.error) throw r.error; }
     }
     toast(auto ? `기본틀 '${tpl.name}'으로 이번 달 항목을 만들었어요` : '기본틀에서 가져왔어요');
   } catch (e) { toast(errText(e)); }
@@ -2097,12 +2105,19 @@ async function copyPrevMonth(auto) {
   busy(true);
   try {
     const { data: ss } = await sb.from('perf_sessions').select('*').in('item_id', items.map(i => i.id)).order('sort');
+    // 기본틀에 'Test'(시험 합친 항목)가 있으면: 지난달의 받아쓰기·해석·Writing Test는 빼고 'Test' 하나로
+    const tpl = templateFor(cls(cid)), tTest = tpl && PF.titems.find(x => x.template_id === tpl.id && x.name === 'Test');
+    if (tTest && items.some(o => MERGED_TESTS[o.name]) && !items.some(o => o.name === 'Test')) {
+      const first = items.find(o => MERGED_TESTS[o.name]);
+      items.splice(items.indexOf(first), 0, { id: null, name: 'Test', kind: tTest.kind, pass_score: tTest.pass_score, pass_of: tTest.pass_of, retest: tTest.retest, sort: first.sort });
+    }
     for (const o of items) {
+      if (tTest && MERGED_TESTS[o.name]) continue;
       const { data: it, error: e1 } = await sb.from('perf_items').insert({ academy_id: academy.id, class_id: cid, month: pfMonth(), name: o.name, kind: o.kind, pass_score: o.pass_score, pass_of: o.pass_of, retest: o.retest, sort: o.sort }).select().single();
       if (e1) throw e1;
-      let mine = (ss || []).filter(s => s.item_id === o.id && !isDateLabel(s.label)).map(s => ({ label: s.label, sort: s.sort }));
-      if (!mine.length) mine = tplSessions(cid, o.name).map((label, i) => ({ label, sort: i }));   // 날짜 칸만 있던 달 → 기본틀 회차
-      if (mine.length) { const r = await sb.from('perf_sessions').insert(mine.map(s => ({ academy_id: academy.id, item_id: it.id, label: s.label, sort: s.sort }))); if (r.error) throw r.error; }
+      let mine = (ss || []).filter(s => s.item_id === o.id && !isDateLabel(s.label)).map(s => ({ label: s.label, pass: s.pass_score ?? null }));
+      if (!mine.length) mine = tplSessions(cid, o.name);   // 날짜 칸만 있던 달·새로 합친 'Test' → 기본틀 회차
+      if (mine.length) { const r = await sb.from('perf_sessions').insert(mine.map((sp, i) => sesRow(it.id, sp, i))); if (r.error) throw r.error; }
     }
     toast(auto ? '지난달과 같은 항목으로 이번 달 표를 만들었어요' : '지난달 항목을 복사했어요 (기록은 비어 있어요)');
   } catch (e) { toast(errText(e)); }
@@ -2200,9 +2215,10 @@ async function editSession(sid, itemId) {
   if (!s) return addSessions(itemId, n);
   const btns = [{ text: '취소', value: null }];
   if (s) btns.push({ text: '회차 삭제', cls: 'danger', value: 'del' });
-  btns.push({ text: '저장', cls: 'primary', value: () => ({ label: $('sLabel').value.trim(), held_on: $('sDate').value || null }) });
+  btns.push({ text: '저장', cls: 'primary', value: () => ({ label: $('sLabel').value.trim(), held_on: $('sDate').value || null, pass_score: $('sPass').value.trim() === '' ? null : +$('sPass').value }) });
   const v = await modal(s ? '회차 수정' : '회차 추가', `<label style="margin-top:0">회차 이름</label><input id="sLabel" class="full" value="${esc(s ? s.label : '')}" placeholder="예: unit ${n + 1}, week${n + 1}, 35회">
-    <label>날짜 (선택)</label><input id="sDate" type="date" class="full" value="${s && s.held_on ? s.held_on : ''}">`, btns);
+    <label>날짜 (선택)</label><input id="sDate" type="date" class="full" value="${s && s.held_on ? s.held_on : ''}">
+    <label>이 칸만 통과 점수 (선택)</label><input id="sPass" class="full" inputmode="decimal" value="${s && s.pass_score != null ? +s.pass_score : ''}" placeholder="비우면 항목 통과 점수를 써요">`, btns);
   if (!v) return;
   if (v === 'del') {
     if (!await confirmBox('회차 삭제', `<b>${esc(s.label)}</b> 회차와 이 회차 기록을 지울까요?`, '삭제')) return;
