@@ -146,6 +146,8 @@
     .sh-page .sh-dir{margin-top:6px} .sh-page .sh-row{padding:5px 8px;font-size:13px} .sh-page .sh-gh{padding:5px 8px;font-size:13px} .sh-page h2{font-size:20px}
   }
   @page shuttle{size:A4 landscape;margin:10mm}
+  @page shuttlep{size:A4 portrait;margin:10mm}
+  @media print{ body.sh-portrait .sh-page{page:shuttlep} body.sh-portrait .sh-page .sh-cols{grid-template-columns:1fr;gap:4px} }
   .two > .main-col{flex:2 1 560px;min-width:0}
   .two > .side-col{flex:1 1 280px;min-width:0}
   .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
@@ -860,10 +862,15 @@ function shCarHTML(today, car, can, D, info) {
 async function printShuttle() {
   const p = shPlan(); if (!p) return toast('시간표가 없어요');
   const how = await modal('셔틀 인쇄', `<p style="margin-top:0">어떻게 인쇄할까요?</p>
-    <p class="muted">지금 화면 그대로: 보고 있는 <b>${esc(SH.view ? SH.view.label : '')}</b> 화면을 차마다 한 장씩 (기사님·선생님·전화번호 포함)</p>`,
-    [{ text: '취소', value: null }, { text: '호차·요일 골라서', value: 'pick' }, { text: '지금 화면 그대로', cls: 'primary', value: 'screen' }]);
+    <p class="muted">지금 화면 그대로: 보고 있는 <b>${esc(SH.view ? SH.view.label : '')}</b> 화면을 차마다 한 장씩 (기사님·선생님·전화번호 포함)</p>
+    <label>용지 방향</label><div class="chips"><label><input type="radio" name="prOri" value="land" ${SH.ori !== 'port' ? 'checked' : ''}>가로 (등원 | 하원 양옆)</label><label><input type="radio" name="prOri" value="port" ${SH.ori === 'port' ? 'checked' : ''}>세로 (등원 아래 하원)</label></div>`,
+    [{ text: '취소', value: null }, { text: '호차·요일 골라서', value: () => ['pick', document.querySelector('input[name=prOri]:checked').value] }, { text: '지금 화면 그대로', cls: 'primary', value: () => ['screen', document.querySelector('input[name=prOri]:checked').value] }]);
   if (!how) return;
-  if (how === 'screen') {
+  SH.ori = how[1];
+  document.body.classList.toggle('sh-portrait', SH.ori === 'port');
+  const off = () => { document.body.classList.remove('sh-portrait'); window.removeEventListener('afterprint', off); };
+  window.addEventListener('afterprint', off);
+  if (how[0] === 'screen') {
     const V = SH.view; if (!V) return;
     const pages = V.cars.filter(car => V.today.some(r => r.car === car)).map(car => `<div class="sh-page"><h2>${car}호차 · ${esc(V.label)}</h2><div class="sub">${esc(academy.name)} · ${esc(p.name)} 셔틀 시간표${V.D ? ` · ${md(V.D)} 하루 변경 포함` : ''}</div>${shCarHTML(V.today, car, false, V.D, V.days)}</div>`);
     if (!pages.length) return toast('이 화면에 셔틀이 없어요');
