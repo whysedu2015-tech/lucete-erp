@@ -45,7 +45,7 @@
   th,td{text-align:left;padding:11px 10px;border-bottom:1px solid #ECEDF1;vertical-align:middle}
   th{color:var(--sub);font-weight:700;font-size:13px;background:#FAFAFB;white-space:nowrap}
   .tag{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700;background:var(--gray-soft);color:#3C4252;white-space:nowrap}
-  .tag.ok{background:var(--ok-soft);color:var(--ok)} .tag.bad{background:var(--bad-soft);color:var(--bad)} .tag.red{background:var(--red);color:#fff}
+  .tag.ok{background:var(--ok-soft);color:var(--ok)} .tag.bad{background:var(--bad-soft);color:var(--bad)} .tag.red{background:var(--red);color:#fff} .tag.warn{background:#FFF4E5;color:#B54708} .tag.gray{background:#EEF0F4;color:#5D6373}
   .msg{padding:11px 13px;border-radius:10px;font-size:14px;margin-top:12px;line-height:1.5}
   .msg.err{background:var(--bad-soft);color:var(--bad)} .msg.info{background:#EEF2FB;color:#24408E}
 
@@ -304,6 +304,7 @@
     <button data-tab="monthly">월간 출석부</button>
     <button data-tab="makeup">보강</button>
     <button data-tab="counsel" id="tabCounsel">상담</button>
+    <button data-tab="newc" class="money-only">신규 상담</button>
     <button data-tab="perf">수행 기록</button>
     <button data-tab="report">리포트</button>
     <button data-tab="shuttle">셔틀</button>
@@ -349,6 +350,17 @@
       <div class="card hidden" id="mkByCard"></div>
       <div class="card"><div class="scroll" id="makeupList"></div>
         <p class="muted" style="margin:12px 0 0">결석이 기록되면 여기에 자동으로 올라와요. 날짜를 정하고, 보강이 끝나면 완료를 눌러 주세요.</p></div>
+    </section>
+
+    <!-- 신규 상담 (원장·행정) -->
+    <section id="tab-newc" class="hidden">
+      <div class="page-head"><h2>신규 상담</h2><div class="row"><button class="primary" onclick="ncEdit(null)">+ 새 상담</button></div></div>
+      <p class="muted" style="margin-top:-6px">상태를 '등록 예정'으로 하고 반·수강 시작일을 정해 두면, 시작일에 학생·반 목록에 자동으로 들어가요.</p>
+      <div class="card" id="ncStats"></div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div class="chips" id="ncFilter"></div><input id="ncQ" placeholder="🔍 이름·번호" oninput="ncRender()" style="max-width:200px"></div>
+        <div class="scroll" style="margin-top:10px"><table><thead><tr><th>상담일</th><th>학생</th><th>학교·학년</th><th>학부모 번호</th><th>경로</th><th>레벨테스트·추천 반</th><th>상태</th><th></th></tr></thead><tbody id="ncRows"></tbody></table></div>
+      </div>
     </section>
 
     <!-- 상담 -->
@@ -723,6 +735,7 @@ async function loadMe() {
   $('hUser').textContent = `${t.name} ${isOwner() ? '원장님' : t.is_office ? '행정 선생님' : '선생님'}`;
   document.querySelectorAll('.owner-only').forEach(el => el.classList.toggle('hidden', !isOwner()));
   document.querySelectorAll('.money-only').forEach(el => el.classList.toggle('hidden', !canMoney()));
+  setTimeout(() => enrollDue(true), 1500);   // 시작일이 된 신규 학생 넣기 (예약 작업이 늦을 때 대비)
   if (currentTab === 'tuition' && !canMoney()) currentTab = 'today';
   await loadBase();
   show('mainView');
@@ -1170,7 +1183,7 @@ async function shuttleLinesOf(sid) {
 
 // 로그인 화면 기능 꼬리표: 위쪽 메뉴에서 자동으로 만듦 (메뉴가 늘면 같이 늘어남)
 (function heroChips() {
-  const NAME = { today: '태블릿 출석', monthly: '반별 출석부', makeup: '보강 관리', counsel: '상담 기록', perf: '수행 기록', report: '학습 리포트', shuttle: '셔틀 시간표', tuition: '수강료', notice: '공지' };
+  const NAME = { today: '태블릿 출석', monthly: '반별 출석부', makeup: '보강 관리', counsel: '상담 기록', newc: '신규 상담', perf: '수행 기록', report: '학습 리포트', shuttle: '셔틀 시간표', tuition: '수강료', notice: '공지' };
   const SKIP = ['people', 'settings'];
   const list = [...document.querySelectorAll('nav [data-tab]')].filter(b => !SKIP.includes(b.dataset.tab)).map(b => NAME[b.dataset.tab] || b.textContent.trim());
   list.push('학부모 앱 알림');
@@ -1184,7 +1197,7 @@ function openTab(tab) {
   currentTab = tab;
   document.querySelectorAll('nav [data-tab]').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + tab));
-  ({ today: loadToday, notice: loadNotices, monthly: initMonthly, makeup: loadMakeup, counsel: initCounsel, perf: initPerf, report: initReport, shuttle: loadShuttle, tuition: initTuition, people: renderPeople, settings: loadSettings })[tab]();
+  ({ today: loadToday, notice: loadNotices, monthly: initMonthly, makeup: loadMakeup, counsel: initCounsel, newc: loadNewc, perf: initPerf, report: initReport, shuttle: loadShuttle, tuition: initTuition, people: renderPeople, settings: loadSettings })[tab]();
 }
 
 // ============================================================
@@ -1587,6 +1600,89 @@ function startCounsel(sid) {
   fillCounselStudents('cStudent', $('cClass').value, $('cClass').value ? '학생을 고르세요' : '먼저 반을 고르세요');
   $('cStudent').value = sid; $('cDate').value = kstDate(); counselPhone();
   $('cContent').focus(); $('cContent').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+// ---------- 신규 상담 (원장·행정, new_consults 33 SQL) ----------
+const NC_ST = { consult: ['상담', ''], test: ['레벨테스트', ''], planned: ['등록 예정', 'warn'], enrolled: ['등록', 'ok'], hold: ['보류', 'gray'], lost: ['미등록', 'gray'] };
+const NC_SRC = ['지인 소개', '재원생 형제', '블로그·카페', '인스타그램', '당근', '간판·전단', '설명회', '기타'];
+const NC = { rows: [], f: 'open' };
+async function enrollDue(quiet) {   // 시작일이 된 '등록 예정' 학생 → 학생 목록
+  if (!canMoney()) return 0;
+  const { data, error } = await sb.rpc('enroll_due_students');
+  if (error) { if (!quiet && !/enroll_due_students/.test(error.message)) toast(errText(error)); return 0; }
+  if (data > 0) { toast(`신규 학생 ${data}명을 학생 목록에 넣었어요 (수강 시작일)`); await loadBase(); }
+  return data || 0;
+}
+async function loadNewc() {
+  await enrollDue(true);
+  const { data, error } = await sb.from('new_consults').select('*').order('consult_on', { ascending: false }).order('created_at', { ascending: false });
+  if (error) { $('ncRows').innerHTML = `<tr><td colspan="8" class="muted">${/new_consults/.test(error.message) ? '아직 서버에 설치되지 않았어요 (33 SQL 실행 필요)' : esc(errText(error))}</td></tr>`; $('ncStats').innerHTML = ''; return; }
+  NC.rows = data || []; ncRender();
+}
+function ncRender() {
+  const R = NC.rows, ym = kstDate().slice(0, 7);
+  const F = { open: ['진행 중', r => ['consult', 'test', 'planned'].includes(r.status)], enrolled: ['등록', r => r.status === 'enrolled'], closed: ['보류·미등록', r => ['hold', 'lost'].includes(r.status)], all: ['전체', () => true] };
+  $('ncFilter').innerHTML = Object.entries(F).map(([k, [t, fn]]) => `<label><input type="radio" name="ncF" ${NC.f === k ? 'checked' : ''} onchange="NC.f='${k}';ncRender()">${t} <span class="muted">${R.filter(fn).length}</span></label>`).join('');
+  const q = ($('ncQ').value || '').toLowerCase().replace(/[\s-]/g, '');
+  const list = R.filter(F[NC.f][1]).filter(r => !q || [r.name, r.eng_name, r.parent_phone, r.student_phone].join('').toLowerCase().replace(/[\s-]/g, '').includes(q));
+  $('ncRows').innerHTML = list.map(r => { const [st, cl] = NC_ST[r.status] || [r.status, ''];
+    const plan = r.status === 'planned' || r.status === 'enrolled' ? `<div class="muted">${esc(r.class_id ? clsName(r.class_id) : '반 미정')} · ${r.start_on ? md(r.start_on) + ' 시작' : '시작일 미정'}</div>` : '';
+    return `<tr><td>${md(r.consult_on)}</td><td><b>${esc(r.name)}</b>${r.eng_name ? ` <span class="muted">${esc(r.eng_name)}</span>` : ''}</td><td>${esc([r.school, r.grade].filter(Boolean).join(' '))}</td>
+      <td>${telLink(r.parent_phone)}</td><td>${esc(r.source || '')}</td><td>${esc([r.test_result, r.rec_class].filter(Boolean).join(' → '))}</td>
+      <td><span class="tag ${cl}">${st}</span>${plan}${r.enroll_error ? `<div style="color:#B42318;font-size:13px">학생 목록에 못 넣었어요: ${esc(r.enroll_error)}</div>` : ''}</td>
+      <td style="text-align:right;white-space:nowrap">${r.student_id ? `<button class="small" onclick="showStudent('${r.student_id}')">학생 보기</button> ` : ''}<button class="small" onclick="ncEdit('${r.id}')">보기·고치기</button></td></tr>`; }).join('')
+    || '<tr><td colspan="8" class="muted">상담 기록이 없어요. [+ 새 상담]으로 적어 주세요.</td></tr>';
+  // 이번 달 요약: 상담 수 · 등록(예정 포함) 수 · 경로별
+  const mon = R.filter(r => (r.consult_on || '').slice(0, 7) === ym), en = mon.filter(r => r.status === 'enrolled' || r.status === 'planned').length;
+  const src = {}; mon.forEach(r => { const k = r.source || '경로 미기록'; src[k] = (src[k] || 0) + 1; });
+  $('ncStats').innerHTML = `<div class="row" style="gap:18px;flex-wrap:wrap;align-items:baseline"><b>이번 달 상담 ${mon.length}건</b><span>등록·등록 예정 <b>${en}</b>건${mon.length ? ` (${Math.round(en / mon.length * 100)}%)` : ''}</span>
+    <span class="muted">${Object.entries(src).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(k)} ${n}`).join(' · ')}</span></div>`;
+}
+async function ncEdit(id) {
+  const r = id ? NC.rows.find(x => x.id === id) : { status: 'consult', consult_on: kstDate() };
+  if (!r) return;
+  const done = r.status === 'enrolled';
+  window.ncSt = () => { $('ncPlan').classList.toggle('hidden', $('ncStatus').value !== 'planned'); };
+  window.ncPin = () => { const p = $('ncPin'); if (p && !p.dataset.touched) p.value = String($('ncPhone').value || '').replace(/\D/g, '').slice(-4); };
+  const inp = (idn, lab, v, ph = '', extra = '') => `<div><label>${lab}</label><input id="${idn}" value="${esc(v || '')}" placeholder="${ph}" ${extra}></div>`;
+  const v = await modal(id ? `${esc(r.name)} 신규 상담` : '새 신규 상담', `
+    <div class="grid-form">${inp('ncName', '학생 이름', r.name, '예: 김루체')}${inp('ncEng', '영어 이름', r.eng_name, '예: Luce')}
+      ${inp('ncSchool', '학교', r.school, '예: 원흥초')}${inp('ncGrade', '학년', r.grade, '예: 3')}
+      ${inp('ncPhone', '학부모 번호', r.parent_phone, '010-', 'inputmode="tel" oninput="ncPin()"')}${inp('ncSPhone', '학생 번호', r.student_phone, '없으면 비워 두기', 'inputmode="tel"')}
+      <div><label>상담일</label><input id="ncDate" type="date" value="${r.consult_on || kstDate()}"></div>
+      <div><label>알게 된 경로</label><input id="ncSrc" list="ncSrcList" value="${esc(r.source || '')}" placeholder="골라 주세요 (직접 써도 돼요)"><datalist id="ncSrcList">${NC_SRC.map(x => `<option value="${x}">`).join('')}</datalist></div>
+      ${inp('ncTest', '레벨테스트 결과', r.test_result, '예: E3 / 리딩 70점')}${inp('ncRec', '추천 반', r.rec_class, '예: E3-2 (화목금)')}</div>
+    <label>상담 내용</label><textarea id="ncNotes" class="full" style="min-height:110px" placeholder="상담 내용, 학부모님 요청, 다음에 연락할 일 등">${esc(r.notes || '')}</textarea>
+    <label>진행 상태</label><select id="ncStatus" class="full" onchange="ncSt()" ${done ? 'disabled' : ''}>${Object.entries(NC_ST).filter(([k]) => done || k !== 'enrolled').map(([k, [t]]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <div id="ncPlan" class="${r.status === 'planned' ? '' : 'hidden'}" style="margin-top:8px;padding:12px;background:#F5F6F9;border-radius:12px">
+      <b>등록 정보</b> <span class="muted">— 수강 시작일에 학생·반 목록에 자동으로 들어가요</span>
+      <div class="grid-form"><div><label>반</label><select id="ncClass"><option value="">반을 골라 주세요</option>${S.classes.map(c => `<option value="${c.id}" ${r.class_id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+        <div><label>수강 시작일</label><input id="ncStart" type="date" value="${r.start_on || ''}"></div>
+        ${inp('ncLogin', '학생 아이디 (선택)', r.login_id, '나중에 넣어도 돼요', 'autocapitalize="none"')}
+        ${inp('ncPin', '단어시험 PIN 4자리', r.pin || String(r.parent_phone || '').replace(/\D/g, '').slice(-4), '숫자 4자리', `inputmode="numeric" maxlength="4" oninput="this.dataset.touched=1" ${r.pin ? 'data-touched="1"' : ''}`)}</div></div>
+    ${done ? '<p class="muted">이미 학생 목록에 들어간 학생이에요. 상담 내용만 고쳐 주세요 (학생 정보는 학생·반 탭에서).</p>' : ''}`,
+    [{ text: '취소', value: null }, ...(id && !done ? [{ text: '삭제', cls: 'danger', value: 'del' }] : []), { text: '저장', cls: 'primary', value: () => ({
+      name: $('ncName').value.trim(), eng_name: $('ncEng').value.trim() || null, school: $('ncSchool').value.trim() || null, grade: $('ncGrade').value.trim() || null,
+      parent_phone: cleanPhone($('ncPhone').value) || null, student_phone: cleanPhone($('ncSPhone').value) || null, consult_on: $('ncDate').value || kstDate(),
+      source: $('ncSrc').value.trim() || null, test_result: $('ncTest').value.trim() || null, rec_class: $('ncRec').value.trim() || null, notes: $('ncNotes').value.trim() || null,
+      status: done ? 'enrolled' : $('ncStatus').value, class_id: $('ncClass').value || null, start_on: $('ncStart').value || null,
+      login_id: $('ncLogin').value.trim() || null, pin: $('ncPin').value.trim() || null }) }]);
+  if (!v) return;
+  if (v === 'del') {
+    if (!await confirmBox('상담 삭제', `<b>${esc(r.name)}</b> 신규 상담 기록을 지울까요?`, '삭제')) return;
+    const { error } = await sb.from('new_consults').delete().eq('id', id); if (error) return toast(errText(error));
+    return loadNewc();
+  }
+  if (!v.name) return toast('학생 이름을 입력해 주세요');
+  if (v.status === 'planned') {
+    if (!v.class_id) return toast('등록할 반을 골라 주세요');
+    if (!v.start_on) return toast('수강 시작일을 넣어 주세요');
+    if (!validPin(v.pin || '')) return toast('단어시험 PIN은 숫자 4자리예요');
+  }
+  const row = { ...v, updated_at: new Date().toISOString() };
+  const { error } = id ? await sb.from('new_consults').update(row).eq('id', id) : await sb.from('new_consults').insert({ ...row, academy_id: academy.id });
+  if (error) return toast(errText(error));
+  toast(v.status === 'planned' ? (v.start_on <= kstDate() ? '저장했어요 · 오늘부터 수강이라 바로 학생 목록에 넣어요' : `저장했어요 · ${md(v.start_on)}에 학생 목록에 들어가요`) : '저장했어요');
+  loadNewc();
 }
 function initCounsel() {
   renderDue();
