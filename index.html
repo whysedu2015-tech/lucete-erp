@@ -524,7 +524,7 @@
         <div class="row" style="margin-bottom:12px">
           <h3 style="margin:0" class="grow">학생 목록 <span class="muted" id="stCount"></span></h3>
           <input id="stSearch" placeholder="이름 검색">
-          <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="stShowOff" style="min-height:auto"> 휴원·퇴원 포함</label>
+          <select id="stView" style="width:auto"><option value="active">재원</option><option value="paused">휴원</option><option value="withdrawn">퇴원</option><option value="all">전체</option></select>
           <button class="small" onclick="foldAll(true)">모두 펼치기</button><button class="small" onclick="foldAll(false)">모두 접기</button>
         </div>
         <div id="studentGroups"></div>
@@ -2564,7 +2564,7 @@ async function deleteClass(id) {
   toast('삭제했어요'); await loadBase(); renderPeople();
 }
 
-$('stShowOff').onchange = renderStudents; $('stSearch').oninput = renderStudents;
+$('stView').onchange = renderStudents; $('stSearch').oninput = renderStudents;
 const openGroups = new Set();
 function studentRow(s) {
   const sp = classIdsOf(s.id).filter(id => id !== s.class_id).map(id => `<span class="tag">${esc(clsName(id))}</span>`).join(' ');
@@ -2577,8 +2577,9 @@ function studentRow(s) {
       ${s.status === 'withdrawn' ? `<button class="small danger" onclick="deleteStudent('${s.id}')">삭제</button>` : ''}</td></tr>`;
 }
 function renderStudents() {
-  const off = $('stShowOff').checked, q = $('stSearch').value.trim();
-  const list = S.students.filter(s => (off || s.status === 'active') && (!q || s.name.includes(q)));
+  const view = $('stView').value, q = $('stSearch').value.trim();
+  if (view === 'withdrawn') return renderWithdrawn();
+  const list = S.students.filter(s => (view === 'all' || s.status === view) && (!q || s.name.includes(q)));
   $('stCount').textContent = `${list.length}명`;
   // 맨 위 총 학생 수 (스크롤해도 고정)
   const nAct = S.students.filter(s => s.status === 'active').length, nPause = S.students.filter(s => s.status === 'paused').length;
@@ -2596,6 +2597,36 @@ function renderStudents() {
     </details>`;
   $('studentGroups').innerHTML = shown.length ? byDays(shown).map(d => `<div class="dayhead">${esc(d.title)}<span class="muted">${d.groups.length}개 반 · ${d.groups.reduce((t, g) => t + g.list.length, 0)}명</span></div>${d.groups.map(one).join('')}`).join('') : '<p class="muted">학생이 없어요.</p>';
   document.querySelectorAll('#studentGroups details.grp').forEach(d => d.addEventListener('toggle', () => { if (!q) d.open ? openGroups.add(d.dataset.g) : openGroups.delete(d.dataset.g); }));
+}
+// 퇴원생 목록 (34 SQL: students.withdrawn_on · withdraw_reason · withdraw_note)
+const WD_REASONS = ['이사', '다른 학원으로', '학업·시간 부담', '비용', '수업 만족도', '건강·개인 사정', '기타'];
+const WD = { map: null, err: null, mon: '' };
+async function loadWd() {
+  if (WD.map) return WD.map;
+  const { data, error } = await sb.from('students').select('id,withdrawn_on,withdraw_reason,withdraw_note').eq('status', 'withdrawn');
+  WD.err = error ? (/withdraw/.test(error.message) ? '퇴원일·사유 칸이 아직 서버에 없어요 (34 SQL 실행 필요)' : errText(error)) : null;
+  WD.map = new Map((data || []).map(x => [x.id, x]));
+  return WD.map;
+}
+async function renderWithdrawn() {
+  const m = await loadWd(), q = $('stSearch').value.trim();
+  const all = S.students.filter(s => s.status === 'withdrawn').map(s => ({ ...s, ...(m.get(s.id) || {}) }));
+  const months = [...new Set(all.map(s => (s.withdrawn_on || '').slice(0, 7)).filter(Boolean))].sort().reverse();
+  const list = all.filter(s => (!WD.mon || (s.withdrawn_on || '').startsWith(WD.mon)) && (!q || s.name.includes(q)))
+    .sort((a, b) => (b.withdrawn_on || '').localeCompare(a.withdrawn_on || '') || a.name.localeCompare(b.name));
+  $('stCount').textContent = `${list.length}명`;
+  const span = s => { if (!s.enrolled_on || !s.withdrawn_on) return ''; const d = (new Date(s.withdrawn_on) - new Date(s.enrolled_on)) / 864e5; return d < 0 ? '' : d < 60 ? `${Math.round(d)}일` : `${Math.round(d / 30.4)}개월`; };
+  const why = {}; list.forEach(s => { const k = s.withdraw_reason || '사유 미기록'; why[k] = (why[k] || 0) + 1; });
+  const byMon = months.slice(0, 6).map(mm => `${+mm.slice(5)}월 ${all.filter(s => (s.withdrawn_on || '').startsWith(mm)).length}명`).join(' · ');
+  $('studentGroups').innerHTML = `${WD.err ? `<p style="color:#B42318">${esc(WD.err)}</p>` : ''}
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><select style="width:auto" onchange="WD.mon=this.value;renderWithdrawn()"><option value="">모든 달</option>${months.map(mm => `<option value="${mm}" ${WD.mon === mm ? 'selected' : ''}>${mm.slice(0, 4)}년 ${+mm.slice(5)}월</option>`).join('')}</select>
+      <span class="muted">${byMon ? '최근: ' + byMon : ''}</span></div>
+    <div class="muted" style="margin-bottom:10px">사유별: ${Object.entries(why).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(k)} <b>${n}</b>`).join(' · ') || '-'}</div>
+    <div class="scroll"><table><thead><tr><th>이름</th><th>마지막 반</th><th>등록일</th><th>퇴원일</th><th>다닌 기간</th><th>사유</th><th>메모</th><th></th></tr></thead><tbody>${list.map(s => `<tr>
+      <td><a href="#" onclick="showStudent('${s.id}');return false"><b>${esc(s.name)}</b></a><div class="muted">${esc(s.parent_phone || '')}</div></td><td>${esc(s.class_id ? clsName(s.class_id) : '')}</td>
+      <td>${s.enrolled_on ? md(s.enrolled_on) : ''}</td><td>${s.withdrawn_on ? `${s.withdrawn_on.slice(2, 4)}.${md(s.withdrawn_on)}` : '<span class="muted">미기록</span>'}</td><td>${span(s)}</td>
+      <td>${esc(s.withdraw_reason || '')}</td><td>${esc(s.withdraw_note || '')}</td>
+      <td style="text-align:right;white-space:nowrap"><button class="small" onclick="editStudent('${s.id}')">수정</button> <button class="small danger" onclick="deleteStudent('${s.id}')">삭제</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">퇴원생이 없어요.</td></tr>'}</tbody></table></div>`;
 }
 // 여러 명 골라 반 이동 (원장만)
 const PSEL = new Set();
@@ -2689,6 +2720,7 @@ async function addStudent() {
 }
 async function editStudent(id) {
   const s = stu(id);
+  const wd = (await loadWd()).get(id) || {};
   const specials = S.classes.filter(c => c.kind === 'special');
   const mineSp = classIdsOf(id);
   const v = await modal(`${s.name} 정보 수정`, `
@@ -2697,7 +2729,7 @@ async function editStudent(id) {
       <div><label style="margin-top:0">정규반</label><select id="eClass">${regularOpts(s.class_id)}</select></div>
       <div><label>학생 아이디</label><input id="eLogin" autocapitalize="none" value="${esc(s.login_id)}"></div>
       <div><label>학부모 전화번호</label><input id="ePhone" inputmode="tel" value="${esc(s.parent_phone)}"></div>
-      <div><label>상태</label><select id="eStatus"><option value="active">재원</option><option value="paused" ${s.status === 'paused' ? 'selected' : ''}>휴원</option><option value="withdrawn" ${s.status === 'withdrawn' ? 'selected' : ''}>퇴원</option></select></div>
+      <div><label>상태</label><select id="eStatus" onchange="$('eWd').classList.toggle('hidden', this.value !== 'withdrawn')"><option value="active">재원</option><option value="paused" ${s.status === 'paused' ? 'selected' : ''}>휴원</option><option value="withdrawn" ${s.status === 'withdrawn' ? 'selected' : ''}>퇴원</option></select></div>
       <div><label>학교</label><input id="eSchool" value="${esc(s.school)}"></div>
       <div><label>학년</label><input id="eGrade" value="${esc(s.grade)}"></div>
       <div><label>등록일</label><input id="eEnrolled" type="date" value="${s.enrolled_on || ''}"></div>
@@ -2710,21 +2742,27 @@ async function editStudent(id) {
     ${canMoney() ? `<label>특이사항</label><textarea id="eNote" class="full" style="min-height:70px">${esc(feeOf(id).note)}</textarea>` : ''}
     <label>특강</label>
     ${specials.length ? specials.map(c => `<label style="margin:6px 0;display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" name="eSp" value="${c.id}" style="width:20px;height:20px;min-height:auto" ${mineSp.includes(c.id) ? 'checked' : ''}> ${esc(c.name)} <span class="muted">${daysText(c.weekdays)}</span></label>`).join('') : '<p class="muted" style="margin:0">특강 반이 없어요.</p>'}
+    <div id="eWd" class="${s.status === 'withdrawn' ? '' : 'hidden'}" style="margin-top:8px;padding:12px;background:#F5F6F9;border-radius:12px"><b>퇴원 기록</b>
+      <div class="grid-form"><div><label>퇴원일</label><input id="eWdOn" type="date" value="${wd.withdrawn_on || kstDate()}"></div>
+        <div><label>퇴원 사유</label><input id="eWdWhy" list="wdReasons" value="${esc(wd.withdraw_reason || '')}" placeholder="골라 주세요 (직접 써도 돼요)"><datalist id="wdReasons">${WD_REASONS.map(x => `<option value="${x}">`).join('')}</datalist></div></div>
+      <label>메모</label><input id="eWdNote" class="full" value="${esc(wd.withdraw_note || '')}" placeholder="예: 3월에 다시 올 수도 있음"></div>
     <p class="muted">휴원·퇴원이면 출석 명단과 단어시험 로그인에서 빠져요. 기록은 남아요.</p>`,
     [{ text: '취소', value: null }, { text: '저장', cls: 'primary', value: () => ({
         name: $('eName').value.trim(), login_id: $('eLogin').value.trim() || null, class_id: $('eClass').value || null, parent_phone: cleanPhone($('ePhone').value) || null, status: $('eStatus').value,
         school: $('eSchool').value.trim() || null, grade: $('eGrade').value.trim() || null, enrolled_on: $('eEnrolled').value || null,
         student_phone: cleanPhone($('eSPhone').value) || null, shuttle_note: $('eShuttle').value.trim() || null,
         fee: canMoney() ? { tuition: toInt($('eFee1').value), shuttle: toInt($('eFee2').value), other: toInt($('eFee3').value), note: $('eNote').value.trim() } : null,
-        sp: [...document.querySelectorAll('input[name="eSp"]:checked')].map(x => x.value) }) }]);
+        sp: [...document.querySelectorAll('input[name="eSp"]:checked')].map(x => x.value),
+        wd: $('eStatus').value === 'withdrawn' ? { withdrawn_on: $('eWdOn').value || kstDate(), withdraw_reason: $('eWdWhy').value.trim() || null, withdraw_note: $('eWdNote').value.trim() || null } : null }) }]);
   if (!v) return;
   if (!v.name) return toast('이름을 입력해 주세요');
   busy(true);
   try {
-    const { sp, fee, ...row } = v; row.active = row.status === 'active';
+    const { sp, fee, wd: wdv, ...row } = v; row.active = row.status === 'active';
     const before = stu(id).class_id;
     const { error } = await sb.from('students').update(row).eq('id', id);
     if (error) throw error;
+    if (wdv) { const r = await sb.from('students').update(wdv).eq('id', id); if (r.error) toast(/withdraw/.test(r.error.message) ? '퇴원일·사유 칸이 아직 서버에 없어요 (34 SQL 실행 필요)' : errText(r.error)); WD.map = null; }
     if ((row.class_id || null) !== (before || null)) await logMove(id, before, row.class_id, '학생 정보에서 반 변경');
     if (fee) await saveFee(id, fee);
     await syncClasses(id, [...new Set([...(row.class_id ? [row.class_id] : []), ...sp])]);
