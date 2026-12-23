@@ -419,6 +419,7 @@
       </div>
       <p class="muted no-print" id="shInfo" style="margin-top:-6px"></p>
       <div class="sh-days" id="shDays"></div>
+      <div class="row" style="gap:8px;align-items:center;margin:6px 0 4px"><input id="shQ" placeholder="🔍 학생 이름으로 찾기 (예: 김로 / Roy)" autocomplete="off" oninput="SH.q=this.value;renderShuttle()" style="max-width:320px"><div id="shFound" class="muted" style="flex:1"></div></div>
       <div class="row no-print money-only" style="margin-bottom:12px">
         <button onclick="addRide()">+ 학생 추가</button><button onclick="bulkPlace()">같은 장소 한 번에 바꾸기</button><button onclick="copyDay()">요일 복사</button>
         <span class="muted">묶음 제목(2:55 수업, 5:15 출발)을 누르면 그 묶음을 한 번에 바꿔요.</span>
@@ -849,7 +850,18 @@ function renderShuttle() {
     D = nextDateOf(SH.wd); const nCh = today.filter(r => changeOf(r, D)).length;
     $('shDays').insertAdjacentHTML('beforeend', `<span class="muted" style="align-self:center;margin-left:6px">이번 ${DAY[SH.wd]}요일 = <b>${dateK(D)}</b>${nCh ? ` · <b style="color:#B54708">하루 변경 ${nCh}건</b>` : ''}</span>`);
   }
-  const cars = [...new Set([...baseCars(), ...today.map(r => r.car)])].sort((a, b) => a - b);
+  // 이름으로 찾기: 그 학생 줄만 보이고, 위에 그 학생이 타는 요일을 알려 줌
+  const q = (SH.q || '').trim().toLowerCase().replace(/\s/g, '');
+  if (q) {
+    const hit = new Set(S.students.filter(s => nameHit(s, q)).map(s => s.id));
+    today = today.filter(r => hit.has(r.student_id));
+    const who = [...new Set(rides.filter(r => hit.has(r.student_id)).map(r => r.student_id))];
+    const dk = ds => [...new Set(ds)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DAY[d]).join('·');
+    $('shFound').innerHTML = who.length ? who.slice(0, 6).map(id => { const my = rides.filter(r => r.student_id === id), i = my.filter(r => r.dir === 'in').map(r => r.weekday), o = my.filter(r => r.dir === 'out').map(r => r.weekday);
+      return `<b style="color:var(--text)">${esc(stu(id).name)}</b> ${i.length ? `등원 ${dk(i)}` : ''}${i.length && o.length ? ' · ' : ''}${o.length ? `하원 ${dk(o)}` : ''}`; }).join(' &nbsp;|&nbsp; ') + (who.length > 6 ? ` 외 ${who.length - 6}명` : '') + (today.length ? '' : ' — <b>이 요일에는 안 타요</b>')
+      : '셔틀을 타는 학생 중에 없어요';
+  } else $('shFound').innerHTML = '';
+  const cars = [...new Set([...(q ? [] : baseCars()), ...today.map(r => r.car)])].sort((a, b) => a - b);
   SH.view = { today, D, cars, days: SH.grp ? SH_GRP[SH.grp] : [SH.wd], label: SH.grp ? `${SH_GRP_NAME[SH.grp]} 묶어 보기` : `${DAY[SH.wd]}요일 (${md(D)})` };
   $('shCars').innerHTML = cars.map(car => `<div class="card sh-car">${shCarHTML(today, car, can, D, SH.grp ? SH_GRP[SH.grp] : [SH.wd])}</div>`).join('');
   $('shSelN').textContent = `${SH.sel.size}명 선택`; $('shBar').classList.toggle('hidden', !SH.sel.size);
