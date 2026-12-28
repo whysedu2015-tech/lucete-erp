@@ -123,6 +123,7 @@
   .msg-to{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px;max-height:220px;overflow:auto} .msg-chip{display:inline-flex;gap:4px;align-items:center;padding:4px 10px;border:1px solid #D0D4DD;border-radius:999px;font-size:14px;margin:0;color:var(--text)} .msg-chip.off{opacity:.45;text-decoration:line-through} .msg-chip input{width:16px;height:16px;min-height:auto}
   .msg-found{display:flex;flex-direction:column;gap:2px;margin-top:4px} .msg-found a{padding:6px 8px;border-radius:8px;text-decoration:none;color:var(--text)} .msg-found a:hover{background:#F5F6F9}
   .sh-sep{width:1px;background:#D0D4DD;margin:4px 4px} .sh-days button.grp{font-weight:700} .sh-dtag{background:#E8EEFF;color:#2B4ACB}
+  .sh-row.can[draggable=true]{cursor:grab} .sh-row.dragging{opacity:.4} .sh-row.drop-up{box-shadow:inset 0 3px 0 var(--red,#D7141C)} .sh-row.drop-down{box-shadow:inset 0 -3px 0 var(--red,#D7141C)}
   .sh-pen{font-size:13px;color:#8A8F9C} .sh-carinfo.can:hover .sh-pen{color:var(--navy,#1B2340);font-weight:700}
   .sh-row.can{cursor:pointer} .sh-row.can:hover{background:#FAFAFC}
   .sh-row .t{font-weight:800;color:var(--navy,#1B2340)}
@@ -422,7 +423,7 @@
       <div class="row" style="gap:8px;align-items:center;margin:6px 0 4px"><input id="shQ" placeholder="🔍 학생 이름으로 찾기 (예: 김로 / Roy)" autocomplete="off" oninput="SH.q=this.value;renderShuttle()" style="max-width:320px"><div id="shFound" class="muted" style="flex:1"></div></div>
       <div class="row no-print money-only" style="margin-bottom:12px">
         <button onclick="addRide()">+ 학생 추가</button><button onclick="bulkPlace()">같은 장소 한 번에 바꾸기</button><button onclick="copyDay()">요일 복사</button>
-        <span class="muted">묶음 제목(2:55 수업, 5:15 출발)을 누르면 그 묶음을 한 번에 바꿔요.</span>
+        <span class="muted">묶음 제목(2:55 수업, 5:15 출발)을 누르면 그 묶음을 한 번에 바꿔요. 학생 줄을 끌어서 순서를 바꿀 수 있어요.</span>
       </div>
       <div class="sh-cars" id="shCars"></div>
       <div id="shPrint" class="hidden"></div>
@@ -869,6 +870,33 @@ function renderShuttle() {
   $('shSelN').textContent = `${SH.sel.size}명 선택`; $('shBar').classList.toggle('hidden', !SH.sel.size);
 }
 // 한 호차·한 요일 표 (화면·인쇄 같이 씀). can=false면 체크칸·클릭 없음
+// 셔틀 줄 순서: 직접 끌어서 정한 줄(sort ≥ 1,000,000)이 먼저 그 순서대로, 나머지는 시간 순서
+const SH_MANUAL = 1000000;
+const shOrder = (a, b) => { const ma = a.sort >= SH_MANUAL, mb = b.sort >= SH_MANUAL; if (ma !== mb) return ma ? -1 : 1;
+  return ma ? a.sort - b.sort : ((pmT(a.ride_time) || '').localeCompare(pmT(b.ride_time) || '') || a.sort - b.sort); };
+// 끌어서 순서 바꾸기 (원장·행정): 같은 차·같은 등원/하원·같은 시간 묶음 안에서만, 같은 요일 묶음(월수금/화목) 모두에 적용
+function shDragStart(e) { SH.drag = e.currentTarget; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', SH.drag.dataset.sid); SH.drag.classList.add('dragging'); }
+function shDragOver(e) {
+  const el = e.currentTarget; if (!SH.drag || el === SH.drag || el.dataset.g !== SH.drag.dataset.g) return;
+  e.preventDefault(); const r = el.getBoundingClientRect(), up = e.clientY < r.top + r.height / 2;
+  el.classList.toggle('drop-up', up); el.classList.toggle('drop-down', !up);
+}
+function shDragEnd() { document.querySelectorAll('.sh-row.dragging,.sh-row.drop-up,.sh-row.drop-down').forEach(x => x.classList.remove('dragging', 'drop-up', 'drop-down')); SH.drag = null; }
+async function shDrop(e) {
+  e.preventDefault();
+  const el = e.currentTarget, d = SH.drag; if (!d || el === d || el.dataset.g !== d.dataset.g) return shDragEnd();
+  const up = el.classList.contains('drop-up');
+  up ? el.before(d) : el.after(d);
+  const order = [...new Set([...el.closest('.sh-grp').querySelectorAll('.sh-row[data-sid]')].map(x => x.dataset.sid))];
+  shDragEnd();
+  const [dir, car, slot] = el.dataset.g.split('|'), days = SH.grp ? SH_GRP[SH.grp] : ([[1, 3, 5], [2, 4]].find(g => g.includes(SH.wd)) || [SH.wd]);
+  const planId = (shPlan() || {}).id;
+  const jobs = order.map((sid, i) => { const ids = SH.rides.filter(r => r.plan_id === planId && r.student_id === sid && r.dir === dir && r.car === +car && (pmT(r.slot) || '') === slot && days.includes(r.weekday)).map(r => r.id);
+    return ids.length ? sb.from('shuttle_rides').update({ sort: SH_MANUAL + i * 10 }).in('id', ids) : null; }).filter(Boolean);
+  const res = await Promise.all(jobs), err = res.find(x => x.error);
+  if (err) { toast(errText(err.error)); return loadShuttle(); }
+  toast(`순서를 바꿨어요 (${days.map(x => DAY[x]).join('·')}요일 모두)`); loadShuttle();
+}
 function shCarHTML(today, car, can, D, info) {
   const grp = (list, key) => { const m = new Map(); list.forEach(r => { const k = key(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return [...m.entries()].sort((a, b) => (a[0] || '99').localeCompare(b[0] || '99')); };
   const shTel = (lab, p) => p ? `<span>${lab} <a href="tel:${esc(String(p).replace(/[^\d+]/g, ''))}" onclick="event.stopPropagation()">${esc(p)}</a></span>` : '';
@@ -877,12 +905,12 @@ function shCarHTML(today, car, can, D, info) {
   const ids = r => (r.ids || [r.id]).join(',');
   const chk = r => can ? `<span><input type="checkbox" ${(r.ids || [r.id]).every(i => SH.sel.has(i)) ? 'checked' : ''} onclick="event.stopPropagation();shSel('${ids(r)}',this.checked)"></span>` : '<span></span>';
   const chTag = r => { const c = D && changeOf(r, D); return c ? ` <span class="tag" style="background:#FFF4E5;color:#B54708;white-space:normal" ${can ? `onclick="event.stopPropagation();undoChange('${c.id}')" title="눌러서 원래대로"` : ''}>${md(D)}만: ${esc(rideText(c))}${can ? ' ✕' : ''}</span>` : ''; };
-  const rowAttr = r => can ? `class="sh-row ${r.dir === 'out' ? 'out' : ''} can" onclick="editRide('${r.id}','${ids(r)}')"` : `class="sh-row ${r.dir === 'out' ? 'out' : ''}"`;
+  const rowAttr = r => can ? `class="sh-row ${r.dir === 'out' ? 'out' : ''} can" onclick="editRide('${r.id}','${ids(r)}')" draggable="true" data-sid="${r.student_id}" data-g="${r.dir}|${r.car}|${pmT(r.slot) || ''}" ondragstart="shDragStart(event)" ondragover="shDragOver(event)" ondragleave="this.classList.remove('drop-up','drop-down')" ondrop="shDrop(event)" ondragend="shDragEnd()" title="눌러서 고치기 · 끌어서 순서 바꾸기"` : `class="sh-row ${r.dir === 'out' ? 'out' : ''}"`;
   const head = (dir, car, slot, n) => `<div class="sh-gh">${can && D ? `<a href="#" onclick="bulkGroup('${dir}',${car},'${slot || ''}');return false">` : '<span>'}${slot ? tH(slot) : '시간 없음'} ${dir === 'in' ? '수업' : '출발'}${can && D ? '</a>' : '</span>'}<span class="muted" style="font-weight:600">${n}명</span></div>`;
   const ins = today.filter(r => r.car === car && r.dir === 'in'), outs = today.filter(r => r.car === car && r.dir === 'out'), nS = l => new Set(l.map(r => r.student_id)).size;
   return `<h3>${car}호차 <span class="muted" style="font-size:14px;font-weight:600">등원 ${nS(ins)} · 하원 ${nS(outs)}</span></h3>${info ? carInfo(car, can, info) : ''}
-      <div class="sh-cols"><div class="sh-col-in"><div class="sh-dir">등원</div>${ins.length ? grp(ins, r => pmT(r.slot)).map(([slot, list]) => `<div class="sh-grp">${head('in', car, list[0].slot, nS(list))}${list.sort((a, b) => (pmT(a.ride_time) || '').localeCompare(pmT(b.ride_time) || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}</div>
-      <div class="sh-col-out"><div class="sh-dir out">하원</div>${outs.length ? grp(outs, r => pmT(r.slot)).map(([slot, list]) => `<div class="sh-grp">${head('out', car, list[0].slot, nS(list))}${list.sort((a, b) => (pmT(a.ride_time) || '').localeCompare(pmT(b.ride_time) || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}</div></div>`;
+      <div class="sh-cols"><div class="sh-col-in"><div class="sh-dir">등원</div>${ins.length ? grp(ins, r => pmT(r.slot)).map(([slot, list]) => `<div class="sh-grp">${head('in', car, list[0].slot, nS(list))}${list.sort(shOrder).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}</div>
+      <div class="sh-col-out"><div class="sh-dir out">하원</div>${outs.length ? grp(outs, r => pmT(r.slot)).map(([slot, list]) => `<div class="sh-grp">${head('out', car, list[0].slot, nS(list))}${list.sort(shOrder).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}</div></div>`;
 }
 // 인쇄: 호차·요일 골라서 '호차·요일마다 한 장'
 // 인쇄: 지금 화면 그대로(기본) 또는 호차·요일마다 한 장
