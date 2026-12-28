@@ -798,6 +798,8 @@ function bulkNotices(rows) {
 const notifyBox = (id, on) => `<label style="display:flex;gap:6px;align-items:center;margin-top:14px;font-weight:700"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> 학부모에게 알림 보내기 <span class="muted" style="font-weight:400">(학부모 앱 푸시)</span></label>`;
 const tH = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h > 12 ? h - 12 : h}:${String(m).padStart(2, '0')}`; };
 const t5 = t => t ? t.slice(0, 5) : '';
+// 셔틀 시간은 모두 오후: 1~8시로 들어오면(오전으로 잘못 고른 경우) 오후로 바꿈 → 저장·정렬 모두 이 기준
+const pmT = t => { if (!t) return t; const [h, m] = String(t).split(':'); const H = +h; return `${String(H >= 1 && H <= 8 ? H + 12 : H).padStart(2, '0')}:${String(m || '00').slice(0, 2)}`; };
 const curPlan = plans => { const today = kstDate(); return [...plans].filter(p => p.starts_on <= today).sort((a, b) => b.starts_on.localeCompare(a.starts_on) || b.created_at.localeCompare(a.created_at))[0] || null; };
 const shPlan = () => SH.plans.find(p => p.id === SH.planId) || null;
 const shOk = r => { const s = stu(r.student_id); return s.id && s.status !== 'withdrawn'; };
@@ -879,8 +881,8 @@ function shCarHTML(today, car, can, D, info) {
   const head = (dir, car, slot, n) => `<div class="sh-gh">${can && D ? `<a href="#" onclick="bulkGroup('${dir}',${car},'${slot || ''}');return false">` : '<span>'}${slot ? tH(slot) : '시간 없음'} ${dir === 'in' ? '수업' : '출발'}${can && D ? '</a>' : '</span>'}<span class="muted" style="font-weight:600">${n}명</span></div>`;
   const ins = today.filter(r => r.car === car && r.dir === 'in'), outs = today.filter(r => r.car === car && r.dir === 'out'), nS = l => new Set(l.map(r => r.student_id)).size;
   return `<h3>${car}호차 <span class="muted" style="font-size:14px;font-weight:600">등원 ${nS(ins)} · 하원 ${nS(outs)}</span></h3>${info ? carInfo(car, can, info) : ''}
-      <div class="sh-cols"><div class="sh-col-in"><div class="sh-dir">등원</div>${ins.length ? grp(ins, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('in', car, slot, nS(list))}${list.sort((a, b) => (a.ride_time || '').localeCompare(b.ride_time || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}</div>
-      <div class="sh-col-out"><div class="sh-dir out">하원</div>${outs.length ? grp(outs, r => r.slot).map(([slot, list]) => `<div class="sh-grp">${head('out', car, slot, nS(list))}${list.sort((a, b) => (a.ride_time || '').localeCompare(b.ride_time || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}</div></div>`;
+      <div class="sh-cols"><div class="sh-col-in"><div class="sh-dir">등원</div>${ins.length ? grp(ins, r => pmT(r.slot)).map(([slot, list]) => `<div class="sh-grp">${head('in', car, list[0].slot, nS(list))}${list.sort((a, b) => (pmT(a.ride_time) || '').localeCompare(pmT(b.ride_time) || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}</div>
+      <div class="sh-col-out"><div class="sh-dir out">하원</div>${outs.length ? grp(outs, r => pmT(r.slot)).map(([slot, list]) => `<div class="sh-grp">${head('out', car, list[0].slot, nS(list))}${list.sort((a, b) => (pmT(a.ride_time) || '').localeCompare(pmT(b.ride_time) || '') || a.sort - b.sort).map(r => `<div ${rowAttr(r)}>${chk(r)}${nameCell(r)}<span class="t">${tH(r.ride_time)}</span><span>${esc(r.place || '')}</span></div>`).join('')}</div>`).join('') : '<p class="muted">없음</p>'}</div></div>`;
 }
 // 인쇄: 호차·요일 골라서 '호차·요일마다 한 장'
 // 인쇄: 지금 화면 그대로(기본) 또는 호차·요일마다 한 장
@@ -1017,8 +1019,8 @@ async function addRide() {
     <div class="grid-form"><div><label>호차</label><select id="arOutCar">${carOpts(1)}</select></div><div><label>출발 시간</label><input id="arOutSlot" type="time"></div>
       <div><label>내리는 시간</label><input id="arOutTime" type="time"></div><div><label>내리는 장소</label><input id="arOutPlace" placeholder="예: 5단지 정문"></div></div>`,
     [{ text: '취소', value: null }, { text: '추가', cls: 'primary', value: () => ({ sid: $('arStu').value, days: chipVals('arDay'), in: $('arIn').checked, out: $('arOut').checked,
-      ic: +$('arInCar').value, is: $('arInSlot').value || null, it: $('arInTime').value || null, ip: $('arInPlace').value.trim() || null,
-      oc: +$('arOutCar').value, os: $('arOutSlot').value || null, ot: $('arOutTime').value || null, op: $('arOutPlace').value.trim() || null }) }]);
+      ic: +$('arInCar').value, is: pmT($('arInSlot').value) || null, it: pmT($('arInTime').value) || null, ip: $('arInPlace').value.trim() || null,
+      oc: +$('arOutCar').value, os: pmT($('arOutSlot').value) || null, ot: pmT($('arOutTime').value) || null, op: $('arOutPlace').value.trim() || null }) }]);
   if (!v) return;
   if (!v.sid) return toast('학생을 골라 주세요');
   if (!v.days.length || (!v.in && !v.out)) return toast('요일과 등원·하원을 골라 주세요');
@@ -1065,7 +1067,7 @@ async function editRide(id, idsCSV) {
     ${notifyBox('erNotify', true)}`,
     [{ text: '취소', value: null }, { text: '삭제', cls: 'danger', value: () => ({ del: true, days: chipVals('erDays') }) }, { text: '저장', cls: 'primary', value: () => ({ when: document.querySelector('input[name=erWhen]:checked').value,
       date: $('erDate').value, cancel: $('erCancel').checked, notify: $('erNotify').checked, days: chipVals('erDays'),
-      row: { car: +$('erCar').value, slot: $('erSlot').value || null, ride_time: $('erTime').value || null, place: $('erPlace').value.trim() || null, note: $('erNote').value.trim() || null } }) }]);
+      row: { car: +$('erCar').value, slot: pmT($('erSlot').value) || null, ride_time: pmT($('erTime').value) || null, place: $('erPlace').value.trim() || null, note: $('erNote').value.trim() || null } }) }]);
   if (!v) return;
   const same = d => rows.find(x => x.weekday === d) || SH.rides.find(x => x.plan_id === r.plan_id && x.student_id === r.student_id && x.dir === r.dir && x.weekday === d);
   if (v.del) {
@@ -1120,7 +1122,7 @@ async function bulkGroup(dir, car, slot) {
     ${dir === 'in' ? `<label>태우는 시간도 같이 옮기기 <span class="muted">(분 단위, 예: 5 = 5분 늦게, -5 = 5분 일찍)</span></label><input id="bgShift" inputmode="numeric" placeholder="비워 두면 그대로">` : ''}
     ${other.length ? `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="bgAll"> 다른 요일(${otherDays})의 같은 묶음 ${other.length}줄도 함께 바꾸기</label>` : ''}
     ${notifyBox('bgNotify', false)}`,
-    [{ text: '취소', value: null }, { text: '바꾸기', cls: 'primary', value: () => ({ slot: $('bgSlot').value || null, car: +$('bgCar').value, shift: dir === 'in' ? parseInt($('bgShift').value, 10) : NaN, all: !!($('bgAll') && $('bgAll').checked), notify: $('bgNotify').checked }) }]);
+    [{ text: '취소', value: null }, { text: '바꾸기', cls: 'primary', value: () => ({ slot: pmT($('bgSlot').value) || null, car: +$('bgCar').value, shift: dir === 'in' ? parseInt($('bgShift').value, 10) : NaN, all: !!($('bgAll') && $('bgAll').checked), notify: $('bgNotify').checked }) }]);
   if (!v) return;
   const target = v.all ? [...list, ...other] : list;
   const addMin = (t, m) => { if (!t) return t; const [h, mi] = t.split(':').map(Number), x = h * 60 + mi + m; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
@@ -1139,7 +1141,7 @@ async function bulkPlace() {
     <label>등원 태우는 시간 <span class="muted">(비워 두면 그대로)</span></label><input id="bpTime" type="time">
     <label>어느 요일</label><select id="bpScope" class="full"><option value="day">${DAY[SH.wd]}요일만</option><option value="all">모든 요일</option></select>
     ${notifyBox('bpNotify', false)}`,
-    [{ text: '취소', value: null }, { text: '바꾸기', cls: 'primary', value: () => ({ from: $('bpFrom').value, to: $('bpTo').value.trim(), time: $('bpTime').value, all: $('bpScope').value === 'all', notify: $('bpNotify').checked }) }]);
+    [{ text: '취소', value: null }, { text: '바꾸기', cls: 'primary', value: () => ({ from: $('bpFrom').value, to: $('bpTo').value.trim(), time: pmT($('bpTime').value), all: $('bpScope').value === 'all', notify: $('bpNotify').checked }) }]);
   if (!v || (!v.to && !v.time)) return;
   const target = rides.filter(r => r.place === v.from && (v.all || r.weekday === SH.wd));
   const patch = r => ({ ...(v.to ? { place: v.to } : {}), ...(v.time && r.dir === 'in' ? { ride_time: v.time } : {}) });
@@ -1155,7 +1157,7 @@ async function moveRides() {
       <div><label>수업 / 출발 시간</label><input id="mvSlot" type="time"></div>
       <div><label>태우는 시간 (등원)</label><input id="mvTime" type="time"></div></div>
     ${notifyBox('mvNotify', false)}`,
-    [{ text: '취소', value: null }, { text: '옮기기', cls: 'primary', value: () => ({ car: $('mvCar').value, slot: $('mvSlot').value, time: $('mvTime').value, notify: $('mvNotify').checked }) }]);
+    [{ text: '취소', value: null }, { text: '옮기기', cls: 'primary', value: () => ({ car: $('mvCar').value, slot: pmT($('mvSlot').value), time: pmT($('mvTime').value), notify: $('mvNotify').checked }) }]);
   if (!v || (!v.car && !v.slot && !v.time)) return;
   const patch = r => ({ ...(v.car ? { car: +v.car } : {}), ...(v.slot ? { slot: v.slot } : {}), ...(v.time && r.dir === 'in' ? { ride_time: v.time } : {}) });
   if (v.notify) await notifyParents(bulkNotices(list.map(r => ({ ...r, ...patch(r) }))));
