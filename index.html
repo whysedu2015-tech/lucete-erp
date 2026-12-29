@@ -777,7 +777,7 @@ function classesOn(ymd) {
 // 셔틀 시간표 (판별 기록) — 보기: 모두 / 고치기: 원장·행정
 // ============================================================
 const SH = { plans: [], planId: null, rides: [], changes: [], cars: [], wd: null, grp: null, sel: new Set() };
-const SH_GRP = { mwf: [1, 3, 5], tt: [2, 4] }, SH_GRP_NAME = { mwf: '월수금', tt: '화목' };
+const SH_GRP = { mwf: [1, 3, 5], tt: [2, 4, 5] }, SH_GRP_NAME = { mwf: '월수금', tt: '화목금' };   // 금요일은 두 묶음 모두 (2026-12 결정)
 const addDays = (ymd, n) => { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const nextDateOf = wd => { const t = kstDate(); return addDays(t, (wd - dowOf(t) + 7) % 7); };   // 오늘 포함 가장 가까운 그 요일
 const dateK = ymd => `${md(ymd)}(${DAY[dowOf(ymd)]})`;
@@ -889,7 +889,7 @@ async function shDrop(e) {
   up ? el.before(d) : el.after(d);
   const order = [...new Set([...el.closest('.sh-grp').querySelectorAll('.sh-row[data-sid]')].map(x => x.dataset.sid))];
   shDragEnd();
-  const [dir, car, slot] = el.dataset.g.split('|'), days = SH.grp ? SH_GRP[SH.grp] : ([[1, 3, 5], [2, 4]].find(g => g.includes(SH.wd)) || [SH.wd]);
+  const [dir, car, slot] = el.dataset.g.split('|'), days = SH.grp ? SH_GRP[SH.grp] : ([SH_GRP.mwf, SH_GRP.tt].find(g => g.includes(SH.wd)) || [SH.wd]);
   const planId = (shPlan() || {}).id;
   const jobs = order.map((sid, i) => { const ids = SH.rides.filter(r => r.plan_id === planId && r.student_id === sid && r.dir === dir && r.car === +car && (pmT(r.slot) || '') === slot && days.includes(r.weekday)).map(r => r.id);
     return ids.length ? sb.from('shuttle_rides').update({ sort: SH_MANUAL + i * 10 }).in('id', ids) : null; }).filter(Boolean);
@@ -969,8 +969,8 @@ async function printShuttlePick(p) {
 function shSel(id, on) { String(id).split(',').forEach(i => on ? SH.sel.add(i) : SH.sel.delete(i)); $('shSelN').textContent = `${SH.sel.size}명 선택`; $('shBar').classList.toggle('hidden', !SH.sel.size); }
 // 학원이 쓰는 차: [설정]의 셔틀 차량 (없으면 1·2호차)
 const baseCars = () => SH.cars && SH.cars.length ? SH.cars.map(c => c.car) : [1, 2];
-const carTeacher = (c, days) => {   // 화목이면 화목 선생님(없으면 월수금 선생님), 묶음마다 최대 2명 → [[이름, 전화], ...]
-  const tt = days && days.length && days.every(d => d === 2 || d === 4) && (c.teacher_tt || c.teacher_tt2);
+const carTeacher = (c, days) => {   // 화·목(화목금 묶음 포함)이면 화목 선생님(없으면 월수금 선생님), 묶음마다 최대 2명 → [[이름, 전화], ...]
+  const tt = days && days.length && days.some(d => d === 2 || d === 4) && !days.some(d => d === 1 || d === 3) && (c.teacher_tt || c.teacher_tt2);
   return (tt ? [[c.teacher_tt, c.teacher_tt_phone], [c.teacher_tt2, c.teacher_tt2_phone]] : [[c.teacher, c.teacher_phone], [c.teacher2, c.teacher2_phone]]).filter(x => x[0]);
 };
 const carInfo = (car, can, days) => { const c = (SH.cars || []).find(x => x.car === car);
