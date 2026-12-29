@@ -1092,7 +1092,7 @@ async function editRide(id, idsCSV) {
       <div><label>${isIn ? '장소' : '내리는 장소'}</label><input id="erPlace" value="${esc(r.place || '')}"></div>
       <div class="er-keep"><label>메모</label><input id="erNote" value="${esc(r.note || '')}" placeholder="예: 하원만"></div></div>
     ${c0 ? `<p class="muted">${dateK(D0)}에는 이미 하루 변경이 있어요: ${esc(rideText(c0))}</p>` : ''}
-    ${notifyBox('erNotify', true)}`,
+    ${notifyBox('erNotify', false)}`,
     [{ text: '취소', value: null }, { text: '삭제', cls: 'danger', value: () => ({ del: true, days: chipVals('erDays') }) }, { text: '저장', cls: 'primary', value: () => ({ when: document.querySelector('input[name=erWhen]:checked').value,
       date: $('erDate').value, cancel: $('erCancel').checked, notify: $('erNotify').checked, days: chipVals('erDays'),
       row: { car: +$('erCar').value, slot: pmT($('erSlot').value) || null, ride_time: pmT($('erTime').value) || null, place: $('erPlace').value.trim() || null, note: $('erNote').value.trim() || null } }) }]);
@@ -1129,7 +1129,7 @@ async function editRide(id, idsCSV) {
 // 하루 변경 지우기 (원래대로)
 async function undoChange(cid) {
   const c = SH.changes.find(x => x.id === cid); if (!c) return;
-  const v = await modal('하루 변경 취소', `<p style="margin-top:0">${esc(stu(c.student_id).name)} 학생 ${dateK(c.on_date)} 변경(${esc(rideText(c))})을 지우고 원래 시간표대로 할까요?</p>${notifyBox('ucNotify', true)}`,
+  const v = await modal('하루 변경 취소', `<p style="margin-top:0">${esc(stu(c.student_id).name)} 학생 ${dateK(c.on_date)} 변경(${esc(rideText(c))})을 지우고 원래 시간표대로 할까요?</p>${notifyBox('ucNotify', false)}`,
     [{ text: '닫기', value: null }, { text: '원래대로', cls: 'primary', value: () => ({ notify: $('ucNotify').checked }) }]);
   if (!v) return;
   const { error } = await sb.from('shuttle_changes').delete().eq('id', cid); if (error) return toast(errText(error));
